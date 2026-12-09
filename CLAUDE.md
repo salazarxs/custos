@@ -42,6 +42,8 @@ Gotchas:
 - `shutdownGrace` in `cmd/vigia/run.go` is a `var` only so a test can shorten it. A connection that never sends a byte keeps `Shutdown` waiting for the full grace, so after it runs out the server force-closes and still exits 0.
 - Fonts are imported as `@fontsource/.../latin-*.css`: Spanish only needs the latin subset, and every file under `web/dist` ends up inside the binary.
 
+`README.md` is the user-facing page (Spanish, no screenshots yet, license "por definir", clone URL is the placeholder `<url-del-repositorio>`). When the options of `install.sh`, the env vars or the milestone status change, update it.
+
 ## What's in the repo
 
 - `inspiracion/stack-monitoreo.md`: the reference stack Vigía is modeled on. It has three roles:
