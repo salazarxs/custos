@@ -1,0 +1,86 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func env(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func TestLoadDefaults(t *testing.T) {
+	cfg, err := Load(env(nil))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Port != 8420 {
+		t.Errorf("Port = %d, quería 8420", cfg.Port)
+	}
+	if cfg.DataDir != "./data" {
+		t.Errorf("DataDir = %q, quería ./data", cfg.DataDir)
+	}
+	if cfg.HostRoot != "/" {
+		t.Errorf("HostRoot = %q, quería /", cfg.HostRoot)
+	}
+	if cfg.HostProc != "/proc" {
+		t.Errorf("HostProc = %q, quería /proc", cfg.HostProc)
+	}
+	if cfg.TrustProxy {
+		t.Error("TrustProxy debería ser false por defecto")
+	}
+	if cfg.AdminPassword != "" {
+		t.Errorf("AdminPassword = %q, quería vacío", cfg.AdminPassword)
+	}
+}
+
+func TestLoadOverrides(t *testing.T) {
+	cfg, err := Load(env(map[string]string{
+		"VIGIA_PORT":           "9000",
+		"VIGIA_DATA_DIR":       "/var/lib/vigia",
+		"VIGIA_ADMIN_PASSWORD": "una-contraseña-larga",
+		"VIGIA_TRUST_PROXY":    "true",
+		"HOST_ROOT":            "/host/root",
+		"HOST_PROC":            "/host/proc",
+	}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := Config{
+		Port:          9000,
+		DataDir:       "/var/lib/vigia",
+		AdminPassword: "una-contraseña-larga",
+		TrustProxy:    true,
+		HostRoot:      "/host/root",
+		HostProc:      "/host/proc",
+	}
+	if cfg != want {
+		t.Errorf("cfg = %+v, quería %+v", cfg, want)
+	}
+}
+
+func TestLoadRejectsInvalidPort(t *testing.T) {
+	for _, port := range []string{"abc", "0", "70000"} {
+		_, err := Load(env(map[string]string{"VIGIA_PORT": port}))
+		if err == nil {
+			t.Errorf("VIGIA_PORT=%q debería fallar", port)
+			continue
+		}
+		if !strings.Contains(err.Error(), "VIGIA_PORT") {
+			t.Errorf("VIGIA_PORT=%q: el error %q debería mencionar VIGIA_PORT", port, err)
+		}
+	}
+}
+
+func TestTrustProxyParsing(t *testing.T) {
+	cases := map[string]bool{"1": true, "true": true, "": false, "0": false, "no": false}
+	for value, want := range cases {
+		cfg, err := Load(env(map[string]string{"VIGIA_TRUST_PROXY": value}))
+		if err != nil {
+			t.Fatalf("VIGIA_TRUST_PROXY=%q: %v", value, err)
+		}
+		if cfg.TrustProxy != want {
+			t.Errorf("VIGIA_TRUST_PROXY=%q: TrustProxy = %v, quería %v", value, cfg.TrustProxy, want)
+		}
+	}
+}

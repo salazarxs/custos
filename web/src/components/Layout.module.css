@@ -1,0 +1,18 @@
+/* Igual que el mockup: la navegación pasa encima del contenido cuando la ventana es estrecha. */
+.root {
+  min-height: 100vh;
+  display: flex;
+  flex-wrap: wrap;
+  background: var(--bg-page);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+.main {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: var(--page-pad);
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}

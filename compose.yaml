@@ -1,0 +1,22 @@
+# Instalación de ejemplo de Vigía. Solo Linux: usa la red del servidor y lee su /proc.
+#
+#   docker compose up -d --build
+#
+# El panel queda en http://<servidor>:8420 (cambia el puerto con VIGIA_PORT en `environment`).
+# Pensado para la red local o una VPN: no lo expongas a internet.
+services:
+  vigia:
+    build: .
+    image: vigia:dev
+    container_name: vigia
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - vigia-data:/data
+      # Solo lectura: Vigía lee el nombre, el sistema y el uptime del servidor.
+      - /proc:/host/proc:ro
+      - /:/host/root:ro
+    # Todavía no se monta /var/run/docker.sock ni /sys: llegan con los hitos de monitores y métricas.
+
+volumes:
+  vigia-data:

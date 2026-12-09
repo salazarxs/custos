@@ -1,0 +1,32 @@
+# Claude Code (configuración local)
+.claude/settings.local.json
+
+# Go
+/bin/
+/dist/
+*.test
+*.out
+
+# Frontend
+node_modules/
+/web/dist/
+
+# Build de la SPA embebida en el binario (la carpeta existe por el .gitkeep)
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+
+# Espacio de trabajo local de la ejecución del plan
+/.superpowers/
+
+# Datos locales (SQLite) y entorno
+/data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+
+# SO / editor
+.DS_Store
+.idea/
+.vscode/
