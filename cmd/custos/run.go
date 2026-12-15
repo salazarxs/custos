@@ -14,7 +14,9 @@ import (
 	"custos/internal/api"
 	"custos/internal/auth"
 	"custos/internal/config"
+	"custos/internal/docker"
 	"custos/internal/hostinfo"
+	"custos/internal/monitor"
 	"custos/internal/store"
 	"custos/internal/webui"
 )
@@ -60,7 +62,26 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		purgeExpiredSessions(ctx, st)
+		housekeeping(ctx, st)
+	}()
+
+	dk, err := docker.New(cfg.DockerHost)
+	if err != nil {
+		ln.Close()
+		return err
+	}
+	monitors, err := st.Monitors(ctx)
+	if err != nil {
+		ln.Close()
+		return fmt.Errorf("leer los monitores: %w", err)
+	}
+	sched := monitor.NewScheduler(monitor.Runner{Docker: dk}, st)
+	sched.Start(ctx, monitors)
+	// Los chequeos escriben en la base de datos: deben terminar antes de cerrarla. Se cancela aquí mismo
+	// porque este defer corre antes que el cancel de arriba, y Wait sin cancelar se quedaría esperando.
+	defer func() {
+		cancel()
+		sched.Wait()
 	}()
 
 	srv := &http.Server{
@@ -72,6 +93,9 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 			},
 			Web:        webui.Handler(),
 			TrustProxy: cfg.TrustProxy,
+			Monitors:   st,
+			Scheduler:  sched,
+			Docker:     dk,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -122,8 +146,8 @@ func noWriteError(dir string, cause error) error {
 		dir, cause, dir)
 }
 
-// purgeExpiredSessions borra las sesiones vencidas al arrancar y después cada hora.
-func purgeExpiredSessions(ctx context.Context, st *store.Store) {
+// housekeeping borra lo vencido al arrancar y después cada hora: sesiones y datos de monitores fuera de retención.
+func housekeeping(ctx context.Context, st *store.Store) {
 	purge := func() {
 		n, err := st.DeleteExpiredSessions(ctx, time.Now())
 		switch {
@@ -131,6 +155,9 @@ func purgeExpiredSessions(ctx context.Context, st *store.Store) {
 			slog.Error("no se pudieron borrar las sesiones vencidas", "error", err)
 		case n > 0:
 			slog.Info("sesiones vencidas borradas", "cantidad", n)
+		}
+		if err := st.PurgeMonitorData(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Error("no se pudieron borrar los datos antiguos de los monitores", "error", err)
 		}
 	}
 

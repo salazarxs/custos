@@ -122,9 +122,9 @@ Lo que define el mockup:
 - `net/http` de la librería estándar (rutas con patrones).
 - `modernc.org/sqlite` (sin CGO).
 - `sqlc` o SQL a mano.
-- Cliente oficial de Docker (moby).
+- Cliente propio mínimo de Docker sobre el socket Unix (`internal/docker`), en vez del SDK de moby: evita decenas de dependencias *(cambio del hito 2)*.
 - `gopsutil/v4` (respeta `HOST_PROC`, `HOST_SYS` y `HOST_ROOT`).
-- `pro-bing` para el ping y `miekg/dns` para DNS.
+- `pro-bing` para el ping y `net.Resolver` de la librería estándar para DNS (en vez de `miekg/dns`, hito 2).
 - `go-mail` para el email.
 
 **Frontend (`web/`):**

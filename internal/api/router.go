@@ -17,13 +17,20 @@ type Deps struct {
 	Host       func() hostinfo.Info // datos del servidor para la barra lateral
 	Web        http.Handler         // todo lo que no sea /api/
 	TrustProxy bool                 // confiar en X-Forwarded-* (solo detrás de un proxy propio)
+
+	Monitors  MonitorStore     // monitores y sus resultados
+	Scheduler MonitorScheduler // agenda los chequeos y ejecuta "Probar ahora"
+	Docker    ContainerLister  // nombres de contenedor para el formulario
 }
 
-type server struct{ Deps }
+type server struct {
+	Deps
+	tests chan struct{} // limita las pruebas simultáneas de "Probar ahora"
+}
 
 // NewRouter arma el handler completo: API bajo /api/ y la SPA en el resto.
 func NewRouter(d Deps) http.Handler {
-	s := &server{d}
+	s := &server{Deps: d, tests: make(chan struct{}, maxTestsAtOnce)}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/auth/state", s.state)
@@ -31,6 +38,9 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.Handle("GET /api/host", s.requireAuth(http.HandlerFunc(s.host)))
+	if d.Monitors != nil && d.Scheduler != nil && d.Docker != nil {
+		s.monitorRoutes(mux)
+	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "No encontrado")
 	})
@@ -53,4 +63,20 @@ func writeError(w http.ResponseWriter, status int, message string) {
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	slog.Error("error interno", "ruta", r.URL.Path, "error", err)
 	writeError(w, http.StatusInternalServerError, "Error interno")
+}
+
+func (s *server) monitorRoutes(mux *http.ServeMux) {
+	auth := s.requireAuth
+	mux.Handle("GET /api/monitors", auth(http.HandlerFunc(s.listMonitors)))
+	mux.Handle("POST /api/monitors", auth(http.HandlerFunc(s.createMonitor)))
+	mux.Handle("POST /api/monitors/test", auth(http.HandlerFunc(s.testDraft)))
+	mux.Handle("GET /api/monitors/{id}", auth(http.HandlerFunc(s.getMonitor)))
+	mux.Handle("PUT /api/monitors/{id}", auth(http.HandlerFunc(s.updateMonitor)))
+	mux.Handle("DELETE /api/monitors/{id}", auth(http.HandlerFunc(s.deleteMonitor)))
+	mux.Handle("POST /api/monitors/{id}/pause", auth(s.pauseMonitor(true)))
+	mux.Handle("POST /api/monitors/{id}/resume", auth(s.pauseMonitor(false)))
+	mux.Handle("POST /api/monitors/{id}/test", auth(http.HandlerFunc(s.testSaved)))
+	mux.Handle("GET /api/monitors/{id}/latency", auth(http.HandlerFunc(s.monitorLatency)))
+	mux.Handle("GET /api/monitors/{id}/events", auth(http.HandlerFunc(s.monitorEvents)))
+	mux.Handle("GET /api/docker/containers", auth(http.HandlerFunc(s.listContainers)))
 }

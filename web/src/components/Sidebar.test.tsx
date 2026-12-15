@@ -2,16 +2,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { stubApi } from '../test/fetchStub'
 import { Sidebar } from './Sidebar'
 
 type Host = { hostname: string; os: string; uptime_seconds: number }
 
-function stubHost(host: Host | { status: number }) {
-  const response =
-    'status' in host
-      ? new Response(JSON.stringify({ error: 'Error interno' }), { status: host.status })
-      : new Response(JSON.stringify(host), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  vi.stubGlobal('fetch', vi.fn(async () => response))
+function stubHost(host: Host | { status: number }, monitors: unknown[] = []) {
+  stubApi({
+    'GET /api/host': 'status' in host ? { status: host.status, body: { error: 'Error interno' } } : host,
+    'GET /api/monitors': monitors,
+  })
 }
 
 function renderSidebar(route = '/') {
@@ -91,5 +91,28 @@ describe('Sidebar', () => {
     expect(screen.getByText('Sin heartbeat externo')).toBeInTheDocument()
     expect(screen.getByText('Si este servidor se apaga, Custos no puede avisarte')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Configurar' })).toHaveAttribute('href', '/alertas')
+  })
+
+  it('avisa cuántos monitores están caídos junto al enlace de Monitores', async () => {
+    stubHost(debian, [{ id: 1, status: 'down' }, { id: 2, status: 'up' }, { id: 3, status: 'down' }])
+    renderSidebar()
+
+    expect(await screen.findByText('2 caídos')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Monitores/ })).toHaveTextContent('2 caídos')
+  })
+
+  it('usa el singular con un solo monitor caído', async () => {
+    stubHost(debian, [{ id: 1, status: 'down' }])
+    renderSidebar()
+
+    expect(await screen.findByText('1 caído')).toBeInTheDocument()
+  })
+
+  it('no muestra insignia si todo está arriba', async () => {
+    stubHost(debian, [{ id: 1, status: 'up' }, { id: 2, status: 'pending' }])
+    renderSidebar()
+
+    expect(await screen.findByText('home-server')).toBeInTheDocument()
+    expect(screen.queryByText(/caído/)).not.toBeInTheDocument()
   })
 })

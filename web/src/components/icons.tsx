@@ -81,3 +81,28 @@ export function EstadoIcon() {
     </Svg>
   )
 }
+
+export function PlusIcon() {
+  return (
+    <Svg>
+      <path d="M12 5v14M5 12h14" />
+    </Svg>
+  )
+}
+
+export function SearchIcon() {
+  return (
+    <Svg>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m20 20-4.2-4.2" />
+    </Svg>
+  )
+}
+
+export function BackIcon() {
+  return (
+    <Svg>
+      <path d="m15 6-6 6 6 6" />
+    </Svg>
+  )
+}

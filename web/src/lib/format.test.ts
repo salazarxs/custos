@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { formatNumber, formatPercent, formatUptime } from './format'
+import {
+  daysUntil,
+  formatEventTime,
+  formatMs,
+  formatNumber,
+  formatPercent,
+  formatRelative,
+  formatSeconds,
+  formatUptime,
+} from './format'
 
 const NBSP = ' '
 
@@ -45,5 +54,77 @@ describe('formatUptime', () => {
   it('menos de un minuto', () => {
     expect(formatUptime(30)).toBe('menos de 1 min')
     expect(formatUptime(0)).toBe('menos de 1 min')
+  })
+})
+
+describe('formatMs', () => {
+  it('redondea a milisegundos enteros', () => {
+    expect(formatMs(38.4)).toBe(`38${NBSP}ms`)
+    expect(formatMs(1)).toBe(`1${NBSP}ms`)
+  })
+
+  it('no muestra 0 ms para lo que tarda menos de uno', () => {
+    expect(formatMs(0.4)).toBe(`<1${NBSP}ms`)
+  })
+
+  it('pasa a segundos con coma decimal desde 1 000 ms', () => {
+    expect(formatMs(1240)).toBe(`1,2${NBSP}s`)
+    expect(formatMs(10_000)).toBe(`10${NBSP}s`)
+  })
+})
+
+describe('formatSeconds', () => {
+  it('usa la unidad mayor que sea exacta', () => {
+    expect(formatSeconds(60)).toBe(`1${NBSP}min`)
+    expect(formatSeconds(300)).toBe(`5${NBSP}min`)
+    expect(formatSeconds(30)).toBe(`30${NBSP}s`)
+    expect(formatSeconds(90)).toBe(`90${NBSP}s`)
+    expect(formatSeconds(7200)).toBe(`2${NBSP}h`)
+    expect(formatSeconds(86_400)).toBe(`1${NBSP}d`)
+  })
+})
+
+describe('daysUntil', () => {
+  const now = new Date('2026-12-15T12:00:00Z')
+
+  it('cuenta días enteros hacia adelante', () => {
+    expect(daysUntil('2026-12-27T13:00:00Z', now)).toBe(12)
+    expect(daysUntil('2026-12-16T11:00:00Z', now)).toBe(0)
+  })
+
+  it('es negativo si ya venció', () => {
+    expect(daysUntil('2026-12-14T00:00:00Z', now)).toBeLessThan(0)
+  })
+})
+
+describe('formatRelative', () => {
+  const now = new Date('2026-12-15T12:00:00Z')
+  const ago = (s: number) => new Date(now.getTime() - s * 1000).toISOString()
+
+  it('elige la unidad según la antigüedad', () => {
+    expect(formatRelative(ago(4), now)).toBe(`hace${NBSP}4${NBSP}s`)
+    expect(formatRelative(ago(6 * 60), now)).toBe(`hace${NBSP}6${NBSP}min`)
+    expect(formatRelative(ago(3 * 3600), now)).toBe(`hace${NBSP}3${NBSP}h`)
+    expect(formatRelative(ago(2 * 86_400), now)).toBe(`hace${NBSP}2${NBSP}d`)
+  })
+
+  it('no devuelve tiempos negativos si el reloj del servidor va adelantado', () => {
+    expect(formatRelative(ago(-30), now)).toBe(`hace${NBSP}0${NBSP}s`)
+  })
+})
+
+describe('formatEventTime', () => {
+  const now = new Date(2026, 11, 15, 13, 0, 0)
+
+  it('muestra la hora de hoy', () => {
+    expect(formatEventTime(new Date(2026, 11, 15, 12, 35).toISOString(), now)).toBe('12:35')
+  })
+
+  it('marca los de ayer', () => {
+    expect(formatEventTime(new Date(2026, 11, 14, 22, 18).toISOString(), now)).toBe('ayer 22:18')
+  })
+
+  it('usa días para lo anterior', () => {
+    expect(formatEventTime(new Date(2026, 10, 15, 9, 0).toISOString(), now)).toBe(`hace${NBSP}30${NBSP}d`)
   })
 })

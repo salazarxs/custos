@@ -21,9 +21,10 @@ var client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, T
 func testConfig(t *testing.T) config.Config {
 	t.Helper()
 	return config.Config{
-		DataDir:  filepath.Join(t.TempDir(), "data"),
-		HostRoot: t.TempDir(),
-		HostProc: t.TempDir(),
+		DataDir:    filepath.Join(t.TempDir(), "data"),
+		HostRoot:   t.TempDir(),
+		HostProc:   t.TempDir(),
+		DockerHost: "unix://" + filepath.Join(t.TempDir(), "sin-docker.sock"), // no existe: Custos arranca igual
 	}
 }
 

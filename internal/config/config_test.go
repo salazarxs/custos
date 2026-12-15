@@ -26,6 +26,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.HostProc != "/proc" {
 		t.Errorf("HostProc = %q, quería /proc", cfg.HostProc)
 	}
+	if cfg.DockerHost != "unix:///var/run/docker.sock" {
+		t.Errorf("DockerHost = %q, quería unix:///var/run/docker.sock", cfg.DockerHost)
+	}
 	if cfg.TrustProxy {
 		t.Error("TrustProxy debería ser false por defecto")
 	}
@@ -40,8 +43,9 @@ func TestLoadOverrides(t *testing.T) {
 		"CUSTOS_DATA_DIR":       "/var/lib/custos",
 		"CUSTOS_ADMIN_PASSWORD": "una-contraseña-larga",
 		"CUSTOS_TRUST_PROXY":    "true",
-		"HOST_ROOT":            "/host/root",
-		"HOST_PROC":            "/host/proc",
+		"HOST_ROOT":             "/host/root",
+		"HOST_PROC":             "/host/proc",
+		"DOCKER_HOST":           "unix:///run/podman/podman.sock",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -53,6 +57,7 @@ func TestLoadOverrides(t *testing.T) {
 		TrustProxy:    true,
 		HostRoot:      "/host/root",
 		HostProc:      "/host/proc",
+		DockerHost:    "unix:///run/podman/podman.sock",
 	}
 	if cfg != want {
 		t.Errorf("cfg = %+v, quería %+v", cfg, want)
@@ -81,6 +86,15 @@ func TestTrustProxyParsing(t *testing.T) {
 		}
 		if cfg.TrustProxy != want {
 			t.Errorf("CUSTOS_TRUST_PROXY=%q: TrustProxy = %v, quería %v", value, cfg.TrustProxy, want)
+		}
+	}
+}
+
+func TestLoadRejectsNonUnixDockerHost(t *testing.T) {
+	for _, host := range []string{"tcp://1.2.3.4:2375", "/var/run/docker.sock", "unix://"} {
+		_, err := Load(env(map[string]string{"DOCKER_HOST": host}))
+		if err == nil || !strings.Contains(err.Error(), "DOCKER_HOST") {
+			t.Errorf("DOCKER_HOST=%q: err = %v, quería un error que mencione DOCKER_HOST", host, err)
 		}
 	}
 }

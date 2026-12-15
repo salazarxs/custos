@@ -27,16 +27,23 @@ type userResponse struct {
 	Username string `json:"username"`
 }
 
-// decodeCredentials lee el cuerpo JSON. Si falla ya respondió y devuelve false.
-func decodeCredentials(w http.ResponseWriter, r *http.Request) (credentials, bool) {
-	var c credentials
-	if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+// decodeJSON lee el cuerpo JSON en dst. Si falla ya respondió y devuelve false.
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			writeError(w, http.StatusRequestEntityTooLarge, "La solicitud es demasiado grande")
 		} else {
 			writeError(w, http.StatusBadRequest, "La solicitud no es válida")
 		}
+		return false
+	}
+	return true
+}
+
+func decodeCredentials(w http.ResponseWriter, r *http.Request) (credentials, bool) {
+	var c credentials
+	if !decodeJSON(w, r, &c) {
 		return credentials{}, false
 	}
 	return c, true

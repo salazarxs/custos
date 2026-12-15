@@ -5,6 +5,8 @@ package config
 import (
 	"fmt"
 	"strconv"
+
+	"custos/internal/docker"
 )
 
 // Config reúne los ajustes que solo se pueden fijar al arrancar el proceso.
@@ -15,6 +17,7 @@ type Config struct {
 	TrustProxy    bool   // CUSTOS_TRUST_PROXY: solo "1" o "true" lo activan
 	HostRoot      string // HOST_ROOT, por defecto "/"
 	HostProc      string // HOST_PROC, por defecto "/proc"
+	DockerHost    string // DOCKER_HOST, por defecto "unix:///var/run/docker.sock"; solo se admite unix://
 }
 
 const (
@@ -22,6 +25,7 @@ const (
 	defaultDataDir  = "./data"
 	defaultHostRoot = "/"
 	defaultHostProc = "/proc"
+	defaultDocker   = "unix:///var/run/docker.sock"
 )
 
 // Load construye la configuración a partir de getenv (normalmente os.Getenv).
@@ -32,6 +36,11 @@ func Load(getenv func(string) string) (Config, error) {
 		AdminPassword: getenv("CUSTOS_ADMIN_PASSWORD"),
 		HostRoot:      orDefault(getenv("HOST_ROOT"), defaultHostRoot),
 		HostProc:      orDefault(getenv("HOST_PROC"), defaultHostProc),
+		DockerHost:    orDefault(getenv("DOCKER_HOST"), defaultDocker),
+	}
+
+	if _, err := docker.ParseHost(cfg.DockerHost); err != nil {
+		return Config{}, err
 	}
 
 	if raw := getenv("CUSTOS_PORT"); raw != "" {

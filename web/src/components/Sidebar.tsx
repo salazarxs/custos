@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { api } from '../api/client'
 import { useHost } from '../api/host'
+import { useMonitors } from '../api/monitors'
 import { formatUptime } from '../lib/format'
 import {
   AlertasIcon,
@@ -26,6 +27,9 @@ const links: { to: string; label: string; icon: ReactNode; end?: boolean }[] = [
 
 export function Sidebar() {
   const queryClient = useQueryClient()
+  const { data: monitors } = useMonitors()
+  // Defensivo: mientras carga (o si la respuesta no es una lista) no se muestra insignia.
+  const down = Array.isArray(monitors) ? monitors.filter((m) => m.status === 'down').length : 0
 
   async function logout() {
     try {
@@ -50,6 +54,12 @@ export function Sidebar() {
           <NavLink key={l.to} to={l.to} end={l.end} className={styles.link}>
             {l.icon}
             {l.label}
+            {l.to === '/monitores' && down > 0 && (
+              <span className={styles.badge}>
+                <span aria-hidden="true" className={`${styles.dot} ${styles.dotDown}`} />
+                <span className="mono">{down === 1 ? '1 caído' : `${down} caídos`}</span>
+              </span>
+            )}
           </NavLink>
         ))}
       </div>

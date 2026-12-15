@@ -1,6 +1,8 @@
 import { Route, Routes } from 'react-router-dom'
 import { AuthGate } from './auth/AuthGate'
 import { Layout } from './components/Layout'
+import { MonitorFormPage } from './pages/monitores/MonitorForm'
+import { MonitorsPage } from './pages/monitores/MonitorsPage'
 import { NotFound, Placeholder } from './pages/Placeholder'
 
 export function App() {
@@ -9,7 +11,10 @@ export function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Placeholder title="Resumen" />} />
-          <Route path="monitores" element={<Placeholder title="Monitores" />} />
+          <Route path="monitores" element={<MonitorsPage />} />
+          <Route path="monitores/nuevo" element={<MonitorFormPage />} />
+          <Route path="monitores/:id" element={<MonitorsPage />} />
+          <Route path="monitores/:id/editar" element={<MonitorFormPage />} />
           <Route path="metricas" element={<Placeholder title="Métricas" />} />
           <Route path="logs" element={<Placeholder title="Logs en vivo" />} />
           <Route path="alertas" element={<Placeholder title="Alertas" />} />

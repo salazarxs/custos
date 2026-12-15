@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Custos is a self-hosted monitoring dashboard for a Linux homelab server. It is used at home and meant to be published as open source.
 
-Milestone 1 (the skeleton) is implemented: a Go binary with the embedded React SPA, admin setup and login on SQLite, and the sidebar layout from the mockup. The other six screens are placeholders ("Esta sección llega en un próximo hito"). Plans live in `docs/superpowers/plans/`, one per milestone; the milestone list is in the design doc. The git repository is initialized but has no commits yet (`git commit` was declined during the first run), so the working tree holds all of milestone 1 uncommitted.
+Milestones 1 (skeleton) and 2 (monitors) are implemented: Go binary with the embedded React SPA, admin setup and login on SQLite, the sidebar layout, and the Monitores screens (list/detail, new/edit form, "Probar ahora"). Milestone 2 plan: `docs/superpowers/plans/2026-12-15-hito-2-monitores.md`. The Resumen, Métricas, Logs, Alertas and Estado screens are placeholders ("Esta sección llega en un próximo hito"). Monitors have no alert channels yet (`monitor.Scheduler.OnEvent` is the hook for milestone 5); `install.sh` does not mount the Docker socket yet. Plans live in `docs/superpowers/plans/`, one per milestone; the milestone list is in the design doc. The git repository is initialized but has no commits yet (`git commit` was declined during the first run), so the working tree holds all of milestone 1 uncommitted.
 
 All product copy is in Spanish (es). Keep UI strings in Spanish.
 
@@ -19,6 +19,7 @@ The approved design is `docs/superpowers/specs/2026-12-09-custos-stack-design.md
 - **One server now, several later:** every metrics row carries a `host_id`, and metrics go through a `Collector` interface. Only the local collector exists in the MVP.
 - **Public status page:** served from a separate listener that exposes nothing else, so a tunnel never reaches the admin panel. It must never leak IPs, ports or error messages.
 - **Resource budget:** under 50 MB RSS and under 2 % of one core on a Raspberry Pi 4 with ~40 containers and ~30 monitors. Per-container metrics come from cgroups v2, not Docker's stats API.
+- **Monitors (milestone 2):** `internal/monitor` (checkers, `Evaluate` state machine, `Scheduler`: one goroutine per monitor, `Upsert`/`Remove` wait for the old worker), `internal/docker` (own minimal client over the Unix socket, no moby SDK), DNS via stdlib `net.Resolver`, ping via `pro-bing`. `store` imports `monitor` (not the reverse; the scheduler talks to a `Recorder`). A failed check is `pending` until `retries` fail in a row, then `down`; pending counts as up in uptime.
 - **Open decision:** license (MIT or AGPL-3.0), to be settled before the first release.
 
 ### Commands
@@ -35,7 +36,7 @@ Needs Go 1.27, Node 22 and pnpm 11. The Makefile works with GNU Make 3.81 (the m
 
 Installer: `./install.sh` asks for Docker, Podman (Quadlet, needs Podman >= 4.4) or direct (systemd service, root), plus port and admin password. Flags: `--mode`, `--port`, `--admin-password-file`, `--yes`, `--dry-run`, `--uninstall [--purge]`, `--release-url`, `--image`. Inside the repo it builds locally; elsewhere it needs `--release-url` or `--image` (no published releases exist yet, no default URL). `scripts/test-install.sh` (`make test-install`) runs it against fake commands in a temp dir, so it is Linux-only code tested on macOS with bash 3.2: the real installs on Linux (all three modes, SELinux, rootless Podman, reboot) are **not verified yet**. The generated admin password is shown once and the `CUSTOS_ADMIN_PASSWORD` line is removed from the env file after the first successful start.
 
-First start: with no admin the UI shows the setup screen. `CUSTOS_ADMIN_PASSWORD` creates the user `admin` instead (ignored once any user exists). Other env vars: `CUSTOS_PORT` (8420), `CUSTOS_DATA_DIR`, `CUSTOS_TRUST_PROXY` (`1` or `true`), `HOST_ROOT`, `HOST_PROC`. `CUSTOS_TRUST_PROXY` assumes exactly one trusted proxy in front: the login rate limit keys on the last `X-Forwarded-For` entry (the one the proxy appends), because the first one is client-controlled.
+First start: with no admin the UI shows the setup screen. `CUSTOS_ADMIN_PASSWORD` creates the user `admin` instead (ignored once any user exists). Other env vars: `DOCKER_HOST` (`unix://` only, default `/var/run/docker.sock`), `CUSTOS_PORT` (8420), `CUSTOS_DATA_DIR`, `CUSTOS_TRUST_PROXY` (`1` or `true`), `HOST_ROOT`, `HOST_PROC`. `CUSTOS_TRUST_PROXY` assumes exactly one trusted proxy in front: the login rate limit keys on the last `X-Forwarded-For` entry (the one the proxy appends), because the first one is client-controlled.
 
 Gotchas:
 - Vite's string proxy shorthand (`'/api': 'http://…'`) means `changeOrigin: true`, which changes `Host`. The API rejects POSTs whose `Origin` host differs from `Host`, so `web/vite.config.ts` uses the object form with no `changeOrigin`.

@@ -156,3 +156,16 @@
 .logout:hover {
   color: var(--text);
 }
+
+.dotDown {
+  background: var(--down);
+}
+
+.badge {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--down-log);
+}

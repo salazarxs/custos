@@ -2,7 +2,7 @@
 
 Panel de monitorización para tu servidor Linux, en español y pensado para el homelab.
 
-> **Estado: en desarrollo.** Hoy puedes instalarlo, crear tu cuenta de administrador y entrar al panel. Las pantallas de monitorización llegan en los próximos hitos (mira [Estado y hoja de ruta](#estado-y-hoja-de-ruta)).
+> **Estado: en desarrollo.** Hoy puedes instalarlo, entrar al panel y crear monitores. Métricas, logs, alertas y la página de estado llegan en los próximos hitos (mira [Estado y hoja de ruta](#estado-y-hoja-de-ruta)).
 
 ## Qué es Custos
 
@@ -22,12 +22,12 @@ Se instala en un servidor, se abre en el navegador y no necesita nada más: ni b
 - Crear el administrador, iniciar y cerrar sesión.
 - El panel con su menú lateral, que muestra el nombre del servidor, su sistema y cuánto lleva encendido.
 - Límite de intentos de inicio de sesión y sesiones que caducan.
+- **Monitores**: comprobaciones HTTP/HTTPS (códigos aceptados, palabra clave, aviso de certificado por vencer), TCP, ping, DNS y estado de contenedores Docker. Cada uno con intervalo, timeout y reintentos antes de darlo por caído; «Probar ahora» con el desglose de tiempos; pausar, editar y eliminar; gráfico de respuesta de 24 h, uptime de 24 h y 30 d y eventos. Los avisos (Telegram, correo) llegan con las alertas.
 
 **Próximamente** (el menú ya muestra estas secciones, pero dicen «Esta sección llega en un próximo hito»)
 
 | Hito | Qué traerá |
 |---|---|
-| Monitores | Comprobaciones HTTP/HTTPS, TCP, ping, DNS y estado de contenedores, con reintentos y aviso de certificados que caducan. |
 | Métricas | CPU, carga, temperatura, red y discos del servidor; CPU, memoria, red y reinicios de cada contenedor. Rangos de 1 h, 24 h, 7 d y 30 d. |
 | Logs en vivo | Logs de tus contenedores en directo, con filtros. No se guardan. |
 | Alertas | Avisos por Telegram y correo, ventanas de mantenimiento y un «latido» externo que avisa si el propio servidor se cae. |
@@ -140,7 +140,13 @@ El instalador guarda la configuración en `/etc/custos/custos.env` (si lo ejecut
 | `CUSTOS_DATA_DIR` | `./data` | Carpeta donde guarda sus datos. Instalado: `/var/lib/custos` (directo) o `/data` dentro del contenedor. |
 | `CUSTOS_ADMIN_PASSWORD` | vacía | Crea el usuario `admin` en el primer arranque, solo si aún no existe ningún usuario. |
 | `CUSTOS_TRUST_PROXY` | desactivado | Pon `1` o `true` si hay un proxy inverso delante. |
+| `DOCKER_HOST` | `unix:///var/run/docker.sock` | Socket de Docker para los monitores de contenedor. Solo se admite `unix://`. |
 | `HOST_ROOT` y `HOST_PROC` | `/` y `/proc` | Dónde leer el sistema del servidor. En los contenedores ya están ajustadas. |
+
+## Monitores: permisos
+
+- **Contenedores:** Custos necesita leer el socket de Docker. `compose.yaml` ya lo monta; añade el grupo `docker` con `DOCKER_GID` (`getent group docker`). Sin acceso, el monitor de contenedor sale caído con un mensaje que lo explica; el resto funciona igual. El instalador (`install.sh`) todavía no monta el socket.
+- **Ping:** usa ICMP sin privilegios y, si no hay permiso, con `CAP_NET_RAW`. Si falla con «sin permiso», ejecuta en el servidor `sysctl -w net.ipv4.ping_group_range="0 2147483647"`.
 
 ## Día a día
 

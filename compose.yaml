@@ -16,7 +16,16 @@ services:
       # Solo lectura: Custos lee el nombre, el sistema y el uptime del servidor.
       - /proc:/host/proc:ro
       - /:/host/root:ro
-    # Todavía no se monta /var/run/docker.sock ni /sys: llegan con los hitos de monitores y métricas.
+      # Para los monitores de contenedor. Ojo: ":ro" no limita la API de Docker, quien llega al socket
+      # puede controlar Docker. Custos solo lee (inspecciona y lista contenedores).
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # La imagen corre como usuario 65532: para leer el socket necesita el grupo docker del servidor.
+    # Averigua su número con `getent group docker` y ponlo en DOCKER_GID (por defecto 999).
+    group_add:
+      - "${DOCKER_GID:-999}"
+    # El ping sin privilegios necesita que el grupo pueda usarlo en el servidor:
+    #   sysctl -w net.ipv4.ping_group_range="0 2147483647"
+    # (con network_mode: host se aplica al servidor). Todavía no se monta /sys: llega con las métricas.
 
 volumes:
   custos-data:
