@@ -89,7 +89,7 @@ describe('Sidebar', () => {
     renderSidebar()
 
     expect(screen.getByText('Sin heartbeat externo')).toBeInTheDocument()
-    expect(screen.getByText('Si este servidor se apaga, Vigía no puede avisarte')).toBeInTheDocument()
+    expect(screen.getByText('Si este servidor se apaga, Custos no puede avisarte')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Configurar' })).toHaveAttribute('href', '/alertas')
   })
 })

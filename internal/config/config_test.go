@@ -36,10 +36,10 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadOverrides(t *testing.T) {
 	cfg, err := Load(env(map[string]string{
-		"VIGIA_PORT":           "9000",
-		"VIGIA_DATA_DIR":       "/var/lib/vigia",
-		"VIGIA_ADMIN_PASSWORD": "una-contraseña-larga",
-		"VIGIA_TRUST_PROXY":    "true",
+		"CUSTOS_PORT":           "9000",
+		"CUSTOS_DATA_DIR":       "/var/lib/custos",
+		"CUSTOS_ADMIN_PASSWORD": "una-contraseña-larga",
+		"CUSTOS_TRUST_PROXY":    "true",
 		"HOST_ROOT":            "/host/root",
 		"HOST_PROC":            "/host/proc",
 	}))
@@ -48,7 +48,7 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	want := Config{
 		Port:          9000,
-		DataDir:       "/var/lib/vigia",
+		DataDir:       "/var/lib/custos",
 		AdminPassword: "una-contraseña-larga",
 		TrustProxy:    true,
 		HostRoot:      "/host/root",
@@ -61,13 +61,13 @@ func TestLoadOverrides(t *testing.T) {
 
 func TestLoadRejectsInvalidPort(t *testing.T) {
 	for _, port := range []string{"abc", "0", "70000"} {
-		_, err := Load(env(map[string]string{"VIGIA_PORT": port}))
+		_, err := Load(env(map[string]string{"CUSTOS_PORT": port}))
 		if err == nil {
-			t.Errorf("VIGIA_PORT=%q debería fallar", port)
+			t.Errorf("CUSTOS_PORT=%q debería fallar", port)
 			continue
 		}
-		if !strings.Contains(err.Error(), "VIGIA_PORT") {
-			t.Errorf("VIGIA_PORT=%q: el error %q debería mencionar VIGIA_PORT", port, err)
+		if !strings.Contains(err.Error(), "CUSTOS_PORT") {
+			t.Errorf("CUSTOS_PORT=%q: el error %q debería mencionar CUSTOS_PORT", port, err)
 		}
 	}
 }
@@ -75,12 +75,12 @@ func TestLoadRejectsInvalidPort(t *testing.T) {
 func TestTrustProxyParsing(t *testing.T) {
 	cases := map[string]bool{"1": true, "true": true, "": false, "0": false, "no": false}
 	for value, want := range cases {
-		cfg, err := Load(env(map[string]string{"VIGIA_TRUST_PROXY": value}))
+		cfg, err := Load(env(map[string]string{"CUSTOS_TRUST_PROXY": value}))
 		if err != nil {
-			t.Fatalf("VIGIA_TRUST_PROXY=%q: %v", value, err)
+			t.Fatalf("CUSTOS_TRUST_PROXY=%q: %v", value, err)
 		}
 		if cfg.TrustProxy != want {
-			t.Errorf("VIGIA_TRUST_PROXY=%q: TrustProxy = %v, quería %v", value, cfg.TrustProxy, want)
+			t.Errorf("CUSTOS_TRUST_PROXY=%q: TrustProxy = %v, quería %v", value, cfg.TrustProxy, want)
 		}
 	}
 }

@@ -7,11 +7,11 @@ import (
 	"net/url"
 	"strings"
 
-	"vigia/internal/auth"
+	"custos/internal/auth"
 )
 
 const (
-	cookieName   = "vigia_session"
+	cookieName   = "custos_session"
 	maxBodyBytes = 16 << 10 // 16 KiB: sobra para cualquier cuerpo de la API
 )
 
@@ -84,7 +84,7 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 // clientIP es la clave del limitador. Los encabezados reenviados solo cuentan con TrustProxy, y se toma
 // el ÚLTIMO valor de X-Forwarded-For: es el que añade el proxy de confianza con la IP real que vio.
 // El primero lo puede escribir el cliente, y con él bastaría inventar una IP distinta en cada intento
-// para no llegar nunca al límite. Esto supone un único proxy delante de Vigía.
+// para no llegar nunca al límite. Esto supone un único proxy delante de Custos.
 func (s *server) clientIP(r *http.Request) string {
 	if s.TrustProxy {
 		if ip := lastValue(r.Header.Get("X-Forwarded-For")); ip != "" {

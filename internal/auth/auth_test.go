@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"vigia/internal/store"
+	"custos/internal/store"
 )
 
 // clock es un reloj falso que se avanza a mano.

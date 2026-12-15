@@ -9,7 +9,7 @@ export function AuthCard({ title, description, children }: { title: string; desc
       <div className={styles.card}>
         <div className={styles.brand}>
           <BrandIcon />
-          Vigía
+          Custos
         </div>
         <h1 className={styles.title}>{title}</h1>
         {description && <p className={styles.description}>{description}</p>}

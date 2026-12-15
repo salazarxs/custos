@@ -1,4 +1,4 @@
-// Package api expone la API JSON de Vigía y el endurecimiento HTTP que la rodea.
+// Package api expone la API JSON de Custos y el endurecimiento HTTP que la rodea.
 package api
 
 import (
@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 
-	"vigia/internal/auth"
-	"vigia/internal/hostinfo"
+	"custos/internal/auth"
+	"custos/internal/hostinfo"
 )
 
 // Deps son las piezas que el router necesita.

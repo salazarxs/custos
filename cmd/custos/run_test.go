@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"vigia/internal/config"
+	"custos/internal/config"
 )
 
 // client no reutiliza conexiones: así ninguna queda abierta esperando al apagado.
@@ -160,7 +160,7 @@ func TestRunSeedsAdminFromEnv(t *testing.T) {
 	defer stop()
 
 	if state := getState(t, base); state["setup_required"] != false {
-		t.Errorf("con VIGIA_ADMIN_PASSWORD no debería pedir configuración inicial: %v", state)
+		t.Errorf("con CUSTOS_ADMIN_PASSWORD no debería pedir configuración inicial: %v", state)
 	}
 	if code := login(t, base, "admin", "una-contraseña-larga"); code != 200 {
 		t.Errorf("login de admin: estado %d, quería 200", code)
@@ -196,8 +196,8 @@ func TestRunRejectsInvalidAdminPassword(t *testing.T) {
 	}
 
 	err = run(t.Context(), cfg, ln)
-	if err == nil || !strings.Contains(err.Error(), "VIGIA_ADMIN_PASSWORD") {
-		t.Errorf("err = %v, quería un error que mencione VIGIA_ADMIN_PASSWORD", err)
+	if err == nil || !strings.Contains(err.Error(), "CUSTOS_ADMIN_PASSWORD") {
+		t.Errorf("err = %v, quería un error que mencione CUSTOS_ADMIN_PASSWORD", err)
 	}
 }
 

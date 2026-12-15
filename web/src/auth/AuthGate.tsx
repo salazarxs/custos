@@ -10,7 +10,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (isError) {
     return (
-      <AuthCard title="No se pudo conectar con Vigía" description="Comprueba que Vigía sigue en marcha.">
+      <AuthCard title="No se pudo conectar con Custos" description="Comprueba que Custos sigue en marcha.">
         <button type="button" className={buttonClass} disabled={isFetching} onClick={() => void refetch()}>
           Reintentar
         </button>

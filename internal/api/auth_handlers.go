@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"vigia/internal/auth"
-	"vigia/internal/store"
+	"custos/internal/auth"
+	"custos/internal/store"
 )
 
 type credentials struct {
@@ -94,7 +94,7 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	token, err := s.Auth.Setup(r.Context(), c.Username, c.Password)
 	switch {
 	case errors.Is(err, store.ErrSetupDone):
-		writeError(w, http.StatusConflict, "Vigía ya tiene una cuenta de administrador")
+		writeError(w, http.StatusConflict, "Custos ya tiene una cuenta de administrador")
 		return
 	case errors.Is(err, auth.ErrInvalidUsername), errors.Is(err, auth.ErrInvalidPassword):
 		writeError(w, http.StatusBadRequest, err.Error())

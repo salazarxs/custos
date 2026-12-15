@@ -27,7 +27,7 @@ export function useAction(run: () => Promise<void>) {
       setError(
         err instanceof ApiError || err instanceof FormValidationError
           ? err.message
-          : 'No se pudo conectar con Vigía',
+          : 'No se pudo conectar con Custos',
       )
     } finally {
       setPending(false)

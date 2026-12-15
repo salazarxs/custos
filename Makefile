@@ -7,7 +7,7 @@ dev:
 	$(MAKE) -j2 dev-api dev-web
 
 dev-api:
-	VIGIA_DATA_DIR=./data go run ./cmd/vigia
+	CUSTOS_DATA_DIR=./data go run ./cmd/custos
 
 dev-web:
 	pnpm --dir web dev
@@ -21,7 +21,7 @@ web-build:
 	cp -R web/dist/. internal/webui/dist/
 
 build: web-build
-	go build -trimpath -ldflags="-s -w" -o bin/vigia ./cmd/vigia
+	go build -trimpath -ldflags="-s -w" -o bin/custos ./cmd/custos
 
 test: test-install
 	go test ./... -race
@@ -38,4 +38,4 @@ lint:
 	bash -n scripts/test-install.sh
 
 docker:
-	docker build -t vigia:dev .
+	docker build -t custos:dev .

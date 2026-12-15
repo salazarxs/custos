@@ -1,10 +1,10 @@
-# Vigía
+# Custos
 
 Panel de monitorización para tu servidor Linux, en español y pensado para el homelab.
 
 > **Estado: en desarrollo.** Hoy puedes instalarlo, crear tu cuenta de administrador y entrar al panel. Las pantallas de monitorización llegan en los próximos hitos (mira [Estado y hoja de ruta](#estado-y-hoja-de-ruta)).
 
-## Qué es Vigía
+## Qué es Custos
 
 Un único programa que reúne lo que hoy se reparte entre tres herramientas:
 
@@ -51,14 +51,14 @@ El instalador solo funciona en Linux. No lo ejecutes en macOS ni en Windows.
 
 ```bash
 git clone <url-del-repositorio>
-cd vigia
+cd custos
 ./install.sh
 ```
 
 El instalador te pregunta cómo instalarlo, el puerto y la contraseña del administrador:
 
 ```text
-¿Cómo quieres instalar Vigía?
+¿Cómo quieres instalar Custos?
   1) Docker                  (detectado 28.2.2)
   2) Podman                  (no encontrado)
   3) Directo en el servidor  (servicio systemd)
@@ -113,14 +113,14 @@ Al terminar, el instalador muestra la dirección, el usuario y la contraseña:
   Contraseña:  ········   (generada: anótala, no se volverá a mostrar)
 ```
 
-Abre esa dirección en el navegador e inicia sesión con el usuario `admin`. Si la contraseña es la generada, **anótala ahora**: solo se muestra esta vez, y una vez que Vigía arranca el instalador la borra del archivo de configuración.
+Abre esa dirección en el navegador e inicia sesión con el usuario `admin`. Si la contraseña es la generada, **anótala ahora**: solo se muestra esta vez, y una vez que Custos arranca el instalador la borra del archivo de configuración.
 
 ## Seguridad
 
 - **No lo expongas a internet.** Úsalo en tu red local o a través de una VPN.
 - Cada sesión dura 30 días. Tras 5 intentos fallidos de inicio de sesión desde la misma IP, tienes que esperar 15 minutos.
 - **No hay recuperación de contraseña.** Si pierdes la del administrador, hay que borrar los datos y empezar de cero (mira [Si algo falla](#si-algo-falla)).
-- Si lo pones detrás de un proxy inverso, activa `VIGIA_TRUST_PROXY=1` (mira [Configuración](#configuración)). Vigía supone **un único proxy** delante.
+- Si lo pones detrás de un proxy inverso, activa `CUSTOS_TRUST_PROXY=1` (mira [Configuración](#configuración)). Custos supone **un único proxy** delante.
 
 ## Configuración
 
@@ -132,14 +132,14 @@ Normalmente no tienes que tocar nada: el instalador lo deja todo preparado. Para
 
 Reinstalar es actualizar: se conservan tus datos y tu configuración.
 
-El instalador guarda la configuración en `/etc/vigia/vigia.env` (si lo ejecutas como root) o en `~/.config/vigia/vigia.env` (si no). Estas son las variables que entiende Vigía:
+El instalador guarda la configuración en `/etc/custos/custos.env` (si lo ejecutas como root) o en `~/.config/custos/custos.env` (si no). Estas son las variables que entiende Custos:
 
 | Variable | Por defecto | Qué hace |
 |---|---|---|
-| `VIGIA_PORT` | `8420` | Puerto del panel. |
-| `VIGIA_DATA_DIR` | `./data` | Carpeta donde guarda sus datos. Instalado: `/var/lib/vigia` (directo) o `/data` dentro del contenedor. |
-| `VIGIA_ADMIN_PASSWORD` | vacía | Crea el usuario `admin` en el primer arranque, solo si aún no existe ningún usuario. |
-| `VIGIA_TRUST_PROXY` | desactivado | Pon `1` o `true` si hay un proxy inverso delante. |
+| `CUSTOS_PORT` | `8420` | Puerto del panel. |
+| `CUSTOS_DATA_DIR` | `./data` | Carpeta donde guarda sus datos. Instalado: `/var/lib/custos` (directo) o `/data` dentro del contenedor. |
+| `CUSTOS_ADMIN_PASSWORD` | vacía | Crea el usuario `admin` en el primer arranque, solo si aún no existe ningún usuario. |
+| `CUSTOS_TRUST_PROXY` | desactivado | Pon `1` o `true` si hay un proxy inverso delante. |
 | `HOST_ROOT` y `HOST_PROC` | `/` y `/proc` | Dónde leer el sistema del servidor. En los contenedores ya están ajustadas. |
 
 ## Día a día
@@ -147,9 +147,9 @@ El instalador guarda la configuración en `/etc/vigia/vigia.env` (si lo ejecutas
 **Ver los logs**
 
 ```bash
-docker logs -f vigia                 # Docker
-journalctl -u vigia -f               # Podman como root, o directo
-journalctl --user -u vigia -f        # Podman sin root
+docker logs -f custos                 # Docker
+journalctl -u custos -f               # Podman como root, o directo
+journalctl --user -u custos -f        # Podman sin root
 ```
 
 **Actualizar**
@@ -161,18 +161,18 @@ git pull
 
 Con el modo directo, usa `sudo ./install.sh --mode direct`.
 
-**Copia de seguridad.** Detén Vigía y copia su carpeta de datos:
+**Copia de seguridad.** Detén Custos y copia su carpeta de datos:
 
 ```bash
 # Directo
-sudo systemctl stop vigia
-sudo tar czf vigia-datos.tar.gz -C /var/lib/vigia .
-sudo systemctl start vigia
+sudo systemctl stop custos
+sudo tar czf custos-datos.tar.gz -C /var/lib/custos .
+sudo systemctl start custos
 
-# Docker (los datos están en el volumen «vigia-data»)
-docker stop vigia
-docker run --rm -v vigia-data:/data -v "$PWD":/copia alpine tar czf /copia/vigia-datos.tar.gz -C /data .
-docker start vigia
+# Docker (los datos están en el volumen «custos-data»)
+docker stop custos
+docker run --rm -v custos-data:/data -v "$PWD":/copia alpine tar czf /copia/custos-datos.tar.gz -C /data .
+docker start custos
 ```
 
 **Desinstalar**
@@ -190,9 +190,9 @@ docker start vigia
 | «Quadlet necesita Podman 4.4 o superior» | Actualiza Podman, o usa el modo Docker o el directo. |
 | «Podman con Quadlet necesita systemd» | Este servidor no usa systemd: elige Docker. |
 | «El puerto N parece ocupado» | Otro programa lo usa. Elige otro con `--port`. |
-| «bin/vigia no es un ejecutable de Linux» | Se compiló en otro sistema (por ejemplo macOS). Instala Go, Node, pnpm y make y vuelve a ejecutar, o usa Docker o Podman. |
-| «Ya hay una instalación de Vigía en modo …» | Para cambiar de modo, ejecuta antes `./install.sh --uninstall`. Los datos no se pasan de un modo a otro. |
-| «Vigía no respondió» | Mira los logs (arriba). La contraseña inicial sigue en el archivo de configuración y se aplicará en el próximo arranque correcto. |
+| «bin/custos no es un ejecutable de Linux» | Se compiló en otro sistema (por ejemplo macOS). Instala Go, Node, pnpm y make y vuelve a ejecutar, o usa Docker o Podman. |
+| «Ya hay una instalación de Custos en modo …» | Para cambiar de modo, ejecuta antes `./install.sh --uninstall`. Los datos no se pasan de un modo a otro. |
+| «Custos no respondió» | Mira los logs (arriba). La contraseña inicial sigue en el archivo de configuración y se aplicará en el próximo arranque correcto. |
 | No recuerdo la contraseña | No se puede recuperar. Ejecuta `./install.sh --uninstall --purge` y vuelve a instalar. **Esto borra todos los datos.** |
 
 ## Para colaborar
@@ -203,7 +203,7 @@ make test       # pruebas de Go, de la interfaz y del instalador
 make lint
 ```
 
-Necesitas Go 1.27, Node 22 y pnpm 11. El diseño está en [`docs/superpowers/specs/`](docs/superpowers/specs/2026-12-09-vigia-stack-design.md) y las notas para quien programa en [`CLAUDE.md`](CLAUDE.md).
+Necesitas Go 1.27, Node 22 y pnpm 11. El diseño está en [`docs/superpowers/specs/`](docs/superpowers/specs/2026-12-09-custos-stack-design.md) y las notas para quien programa en [`CLAUDE.md`](CLAUDE.md).
 
 ## Licencia
 

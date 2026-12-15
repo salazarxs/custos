@@ -40,7 +40,7 @@ export function Sidebar() {
     <nav aria-label="Navegación principal" className={styles.nav}>
       <div className={styles.brand}>
         <BrandIcon />
-        <span className={styles.brandName}>Vigía</span>
+        <span className={styles.brandName}>Custos</span>
       </div>
 
       <HostBlock />
@@ -59,7 +59,7 @@ export function Sidebar() {
           <span aria-hidden="true" className={`${styles.dot} ${styles.dotWarn}`} />
           Sin heartbeat externo
         </span>
-        <span className={styles.cardText}>Si este servidor se apaga, Vigía no puede avisarte</span>
+        <span className={styles.cardText}>Si este servidor se apaga, Custos no puede avisarte</span>
         <NavLink to="/alertas" className={styles.cardLink}>
           Configurar
         </NavLink>

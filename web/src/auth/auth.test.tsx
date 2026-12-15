@@ -74,7 +74,7 @@ describe('AuthGate', () => {
     const user = userEvent.setup()
     renderGate()
 
-    expect(await screen.findByRole('heading', { name: 'No se pudo conectar con Vigía' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No se pudo conectar con Custos' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByRole('heading', { name: 'Inicia sesión' })).toBeInTheDocument()
   })
@@ -167,7 +167,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Contraseña'), PASS)
     await user.click(screen.getByRole('button', { name: 'Entrar' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo conectar con Vigía')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo conectar con Custos')
   })
 
   it('deshabilita el botón mientras la petición está en curso', async () => {

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"vigia/internal/auth"
-	"vigia/internal/hostinfo"
-	"vigia/internal/store"
+	"custos/internal/auth"
+	"custos/internal/hostinfo"
+	"custos/internal/store"
 )
 
 const (
@@ -124,7 +124,7 @@ func creds(user, pass string) map[string]string {
 
 func sessionCookie(resp *http.Response) *http.Cookie {
 	for _, c := range resp.Cookies() {
-		if c.Name == "vigia_session" {
+		if c.Name == "custos_session" {
 			return c
 		}
 	}
@@ -140,7 +140,7 @@ func (e *env) setup(opts ...reqOpt) *http.Cookie {
 	}
 	c := sessionCookie(resp)
 	if c == nil {
-		e.t.Fatal("setup no devolvió la cookie vigia_session")
+		e.t.Fatal("setup no devolvió la cookie custos_session")
 	}
 	return c
 }
@@ -196,7 +196,7 @@ func TestSetupCreatesAdminAndSession(t *testing.T) {
 
 	c := sessionCookie(resp)
 	if c == nil || c.Value == "" {
-		t.Fatal("falta la cookie vigia_session")
+		t.Fatal("falta la cookie custos_session")
 	}
 	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/" || c.MaxAge != 30*24*3600 {
 		t.Errorf("cookie = %+v, quería HttpOnly, SameSite=Strict, Path=/, Max-Age de 30 días", c)
@@ -226,7 +226,7 @@ func TestSetupTwiceReturns409(t *testing.T) {
 
 	resp, body := e.do("POST", "/api/auth/setup", creds("otro", "otra-contraseña-larga"))
 	wantStatus(t, resp, body, 409)
-	if got := errorOf(t, body); got != "Vigía ya tiene una cuenta de administrador" {
+	if got := errorOf(t, body); got != "Custos ya tiene una cuenta de administrador" {
 		t.Errorf("error = %q", got)
 	}
 }
@@ -413,11 +413,11 @@ func TestHostRequiresValidSession(t *testing.T) {
 	e := newEnv(t, false)
 	c := e.setup()
 
-	tampered := &http.Cookie{Name: "vigia_session", Value: "x" + c.Value}
+	tampered := &http.Cookie{Name: "custos_session", Value: "x" + c.Value}
 	for name, opts := range map[string][]reqOpt{
 		"sin cookie":  nil,
 		"manipulada":  {withCookie(tampered)},
-		"vacía":       {withCookie(&http.Cookie{Name: "vigia_session", Value: ""})},
+		"vacía":       {withCookie(&http.Cookie{Name: "custos_session", Value: ""})},
 		"otro nombre": {withCookie(&http.Cookie{Name: "otra", Value: c.Value})},
 	} {
 		resp, body := e.do("GET", "/api/host", nil, opts...)
@@ -496,7 +496,7 @@ func TestCrossOriginPostRejected(t *testing.T) {
 }
 
 func TestOriginMatchesForwardedHostWhenProxyTrusted(t *testing.T) {
-	opts := []reqOpt{header("Origin", "https://vigia.casa.lan"), header("X-Forwarded-Host", "vigia.casa.lan")}
+	opts := []reqOpt{header("Origin", "https://custos.casa.lan"), header("X-Forwarded-Host", "custos.casa.lan")}
 
 	trusted := newEnv(t, true)
 	if resp, body := trusted.do("POST", "/api/auth/login", creds(testUser, testPass), opts...); resp.StatusCode == 403 {

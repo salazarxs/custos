@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Vigía is a self-hosted monitoring dashboard for a Linux homelab server. It is used at home and meant to be published as open source.
+Custos is a self-hosted monitoring dashboard for a Linux homelab server. It is used at home and meant to be published as open source.
 
 Milestone 1 (the skeleton) is implemented: a Go binary with the embedded React SPA, admin setup and login on SQLite, and the sidebar layout from the mockup. The other six screens are placeholders ("Esta sección llega en un próximo hito"). Plans live in `docs/superpowers/plans/`, one per milestone; the milestone list is in the design doc. The git repository is initialized but has no commits yet (`git commit` was declined during the first run), so the working tree holds all of milestone 1 uncommitted.
 
@@ -12,9 +12,9 @@ All product copy is in Spanish (es). Keep UI strings in Spanish.
 
 ## Stack (decided 2026-12-09)
 
-The approved design is `docs/superpowers/specs/2026-12-09-vigia-stack-design.md`. Read it before planning or building anything. In short:
+The approved design is `docs/superpowers/specs/2026-12-09-custos-stack-design.md`. Read it before planning or building anything. In short:
 
-- **Backend:** Go, a single `vigia` process with internal modules (`monitor`, `metrics`, `logs`, `alert`, `store`, `api`). It serves the JSON API, SSE streams and the embedded SPA on one port. SQLite (WAL, `modernc.org/sqlite`, no CGO).
+- **Backend:** Go, a single `custos` process with internal modules (`monitor`, `metrics`, `logs`, `alert`, `store`, `api`). It serves the JSON API, SSE streams and the embedded SPA on one port. SQLite (WAL, `modernc.org/sqlite`, no CGO).
 - **Frontend (`web/`):** React + TypeScript + Vite, React Router, TanStack Query, uPlot, CSS Modules with the design tokens below as CSS variables.
 - **One server now, several later:** every metrics row carries a `host_id`, and metrics go through a `Collector` interface. Only the local collector exists in the MVP.
 - **Public status page:** served from a separate listener that exposes nothing else, so a tunnel never reaches the admin panel. It must never leak IPs, ports or error messages.
@@ -26,37 +26,37 @@ The approved design is `docs/superpowers/specs/2026-12-09-vigia-stack-design.md`
 Needs Go 1.27, Node 22 and pnpm 11. The Makefile works with GNU Make 3.81 (the macOS one), so no Make 4 syntax.
 
 - Dev: `make dev` runs the API on `:8420` (data in `./data`, gitignored) and Vite on `:5173`, which proxies `/api`. Open `http://localhost:5173`.
-- Build: `make build` compiles the SPA, copies it into `internal/webui/dist` (embedded; only `.gitkeep` is tracked) and builds `bin/vigia`. Without a build, `/` answers 503 with a notice.
+- Build: `make build` compiles the SPA, copies it into `internal/webui/dist` (embedded; only `.gitkeep` is tracked) and builds `bin/custos`. Without a build, `/` answers 503 with a notice.
 - All tests: `make test` (`go test ./... -race` and `pnpm --dir web test`)
 - One Go test: `go test ./internal/auth -run TestLogoutInvalidatesSession -v`
 - One frontend file: `pnpm --dir web exec vitest run src/auth/auth.test.tsx`
 - Lint and types: `make lint` (`go vet ./...` and `tsc --noEmit`)
 - Docker: `make docker` and `compose.yaml` are written but **not verified yet** (the Docker daemon was off). `docker compose` is Linux-only because of `network_mode: host`.
 
-Installer: `./install.sh` asks for Docker, Podman (Quadlet, needs Podman >= 4.4) or direct (systemd service, root), plus port and admin password. Flags: `--mode`, `--port`, `--admin-password-file`, `--yes`, `--dry-run`, `--uninstall [--purge]`, `--release-url`, `--image`. Inside the repo it builds locally; elsewhere it needs `--release-url` or `--image` (no published releases exist yet, no default URL). `scripts/test-install.sh` (`make test-install`) runs it against fake commands in a temp dir, so it is Linux-only code tested on macOS with bash 3.2: the real installs on Linux (all three modes, SELinux, rootless Podman, reboot) are **not verified yet**. The generated admin password is shown once and the `VIGIA_ADMIN_PASSWORD` line is removed from the env file after the first successful start.
+Installer: `./install.sh` asks for Docker, Podman (Quadlet, needs Podman >= 4.4) or direct (systemd service, root), plus port and admin password. Flags: `--mode`, `--port`, `--admin-password-file`, `--yes`, `--dry-run`, `--uninstall [--purge]`, `--release-url`, `--image`. Inside the repo it builds locally; elsewhere it needs `--release-url` or `--image` (no published releases exist yet, no default URL). `scripts/test-install.sh` (`make test-install`) runs it against fake commands in a temp dir, so it is Linux-only code tested on macOS with bash 3.2: the real installs on Linux (all three modes, SELinux, rootless Podman, reboot) are **not verified yet**. The generated admin password is shown once and the `CUSTOS_ADMIN_PASSWORD` line is removed from the env file after the first successful start.
 
-First start: with no admin the UI shows the setup screen. `VIGIA_ADMIN_PASSWORD` creates the user `admin` instead (ignored once any user exists). Other env vars: `VIGIA_PORT` (8420), `VIGIA_DATA_DIR`, `VIGIA_TRUST_PROXY` (`1` or `true`), `HOST_ROOT`, `HOST_PROC`. `VIGIA_TRUST_PROXY` assumes exactly one trusted proxy in front: the login rate limit keys on the last `X-Forwarded-For` entry (the one the proxy appends), because the first one is client-controlled.
+First start: with no admin the UI shows the setup screen. `CUSTOS_ADMIN_PASSWORD` creates the user `admin` instead (ignored once any user exists). Other env vars: `CUSTOS_PORT` (8420), `CUSTOS_DATA_DIR`, `CUSTOS_TRUST_PROXY` (`1` or `true`), `HOST_ROOT`, `HOST_PROC`. `CUSTOS_TRUST_PROXY` assumes exactly one trusted proxy in front: the login rate limit keys on the last `X-Forwarded-For` entry (the one the proxy appends), because the first one is client-controlled.
 
 Gotchas:
 - Vite's string proxy shorthand (`'/api': 'http://…'`) means `changeOrigin: true`, which changes `Host`. The API rejects POSTs whose `Origin` host differs from `Host`, so `web/vite.config.ts` uses the object form with no `changeOrigin`.
-- `shutdownGrace` in `cmd/vigia/run.go` is a `var` only so a test can shorten it. A connection that never sends a byte keeps `Shutdown` waiting for the full grace, so after it runs out the server force-closes and still exits 0.
+- `shutdownGrace` in `cmd/custos/run.go` is a `var` only so a test can shorten it. A connection that never sends a byte keeps `Shutdown` waiting for the full grace, so after it runs out the server force-closes and still exits 0.
 - Fonts are imported as `@fontsource/.../latin-*.css`: Spanish only needs the latin subset, and every file under `web/dist` ends up inside the binary.
 
 `README.md` is the user-facing page (Spanish, no screenshots yet, license "por definir", clone URL is the placeholder `<url-del-repositorio>`). When the options of `install.sh`, the env vars or the milestone status change, update it.
 
 ## What's in the repo
 
-- `inspiracion/stack-monitoreo.md`: the reference stack Vigía is modeled on. It has three roles:
+- `inspiracion/stack-monitoreo.md`: the reference stack Custos is modeled on. It has three roles:
   - **Uptime Kuma**: uptime checks and alerts
   - **Beszel**: host and per-container metrics
   - **Dozzle**: live container logs
 
   It also lists the stack's known gaps (see "Scope" below).
-- `inspiracion/vigia-ui.html`: the high-fidelity UI mockup. This is the main spec for screens, copy, and visual style.
+- `inspiracion/custos-ui.html`: the high-fidelity UI mockup. This is the main spec for screens, copy, and visual style.
 
 ## Reading the mockup
 
-`vigia-ui.html` is a bundle that unpacks itself in the browser. The screens are not readable as plain HTML. Opening it in a browser shows all 7 boards. To inspect it programmatically:
+`custos-ui.html` is a bundle that unpacks itself in the browser. The screens are not readable as plain HTML. Opening it in a browser shows all 7 boards. To inspect it programmatically:
 
 - The outer file has `<script type="__bundler/manifest">`, which is JSON `{uuid: {mime, compressed, data}}` where `data` is base64 and gzip-compressed when `compressed` is true. `__bundler/page_order` gives the board order, and `__bundler/template` holds the board titles.
 - Each board is itself a nested bundle in the same format. Its `__bundler/template` holds the screen markup, which uses inline styles, `{{ }}` bindings, and a `class Component extends DCLogic` block with the sample data and chart math.
@@ -88,7 +88,7 @@ Boards, in order, with their file names in the mockup's nav:
   - Threshold rules (down, cert expiry, CPU, memory, disk).
   - Channels: Telegram and Email.
   - Maintenance windows: checks keep running, but alerts are muted.
-  - An **external heartbeat** URL: Vigía pings an outside service, which then alerts if the server dies.
+  - An **external heartbeat** URL: Custos pings an outside service, which then alerts if the server dies.
 - **Public status page**: selected monitors with 90-day uptime bars and incidents. It never shows IPs or ports.
 - **Explicitly out of the MVP**: disk SMART health and long-term log history (Loki-style).
 

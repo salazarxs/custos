@@ -20,17 +20,17 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY --from=web /src/web/dist ./internal/webui/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/vigia ./cmd/vigia \
+    go build -trimpath -ldflags="-s -w" -o /out/custos ./cmd/custos \
  && mkdir /data-skel
 
 # 3) Imagen final: sin shell, con certificados CA y zona horaria, como usuario sin privilegios (65532).
 FROM gcr.io/distroless/static:nonroot
-COPY --from=build /out/vigia /vigia
+COPY --from=build /out/custos /custos
 # /data pertenece al usuario sin privilegios: un volumen con nombre hereda ese dueño al crearse.
 COPY --from=build --chown=65532:65532 /data-skel /data
-ENV VIGIA_DATA_DIR=/data \
+ENV CUSTOS_DATA_DIR=/data \
     HOST_ROOT=/host/root \
     HOST_PROC=/host/proc
 VOLUME /data
 EXPOSE 8420
-ENTRYPOINT ["/vigia"]
+ENTRYPOINT ["/custos"]

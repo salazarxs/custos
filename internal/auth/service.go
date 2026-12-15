@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"vigia/internal/store"
+	"custos/internal/store"
 )
 
 // SessionTTL es la duración de una sesión desde que se crea.

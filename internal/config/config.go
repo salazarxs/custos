@@ -1,4 +1,4 @@
-// Package config lee la configuración de arranque de Vigía desde variables de entorno.
+// Package config lee la configuración de arranque de Custos desde variables de entorno.
 // Todo lo demás se configura desde la interfaz.
 package config
 
@@ -9,10 +9,10 @@ import (
 
 // Config reúne los ajustes que solo se pueden fijar al arrancar el proceso.
 type Config struct {
-	Port          int    // VIGIA_PORT, por defecto 8420, rango 1–65535
-	DataDir       string // VIGIA_DATA_DIR, por defecto "./data"
-	AdminPassword string // VIGIA_ADMIN_PASSWORD, opcional: crea el usuario "admin" si aún no hay ninguno
-	TrustProxy    bool   // VIGIA_TRUST_PROXY: solo "1" o "true" lo activan
+	Port          int    // CUSTOS_PORT, por defecto 8420, rango 1–65535
+	DataDir       string // CUSTOS_DATA_DIR, por defecto "./data"
+	AdminPassword string // CUSTOS_ADMIN_PASSWORD, opcional: crea el usuario "admin" si aún no hay ninguno
+	TrustProxy    bool   // CUSTOS_TRUST_PROXY: solo "1" o "true" lo activan
 	HostRoot      string // HOST_ROOT, por defecto "/"
 	HostProc      string // HOST_PROC, por defecto "/proc"
 }
@@ -28,21 +28,21 @@ const (
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		Port:          defaultPort,
-		DataDir:       orDefault(getenv("VIGIA_DATA_DIR"), defaultDataDir),
-		AdminPassword: getenv("VIGIA_ADMIN_PASSWORD"),
+		DataDir:       orDefault(getenv("CUSTOS_DATA_DIR"), defaultDataDir),
+		AdminPassword: getenv("CUSTOS_ADMIN_PASSWORD"),
 		HostRoot:      orDefault(getenv("HOST_ROOT"), defaultHostRoot),
 		HostProc:      orDefault(getenv("HOST_PROC"), defaultHostProc),
 	}
 
-	if raw := getenv("VIGIA_PORT"); raw != "" {
+	if raw := getenv("CUSTOS_PORT"); raw != "" {
 		port, err := strconv.Atoi(raw)
 		if err != nil || port < 1 || port > 65535 {
-			return Config{}, fmt.Errorf("VIGIA_PORT inválido: %q (usa un número entre 1 y 65535)", raw)
+			return Config{}, fmt.Errorf("CUSTOS_PORT inválido: %q (usa un número entre 1 y 65535)", raw)
 		}
 		cfg.Port = port
 	}
 
-	switch getenv("VIGIA_TRUST_PROXY") {
+	switch getenv("CUSTOS_TRUST_PROXY") {
 	case "1", "true":
 		cfg.TrustProxy = true
 	}

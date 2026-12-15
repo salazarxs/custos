@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalador de Vigía: Docker, Podman o directo en el servidor. Solo Linux.
+# Instalador de Custos: Docker, Podman o directo en el servidor. Solo Linux.
 #
 #   ./install.sh                      pregunta cómo instalarlo
 #   ./install.sh --mode docker --yes  sin preguntas
@@ -11,13 +11,13 @@
 set -euo pipefail
 
 readonly DEFAULT_PORT=8420
-readonly CONTAINER_NAME=vigia
-readonly VOLUME_NAME=vigia-data
-readonly LOCAL_TAG=vigia:local
+readonly CONTAINER_NAME=custos
+readonly VOLUME_NAME=custos-data
+readonly LOCAL_TAG=custos:local
 readonly ADMIN_USER=admin
-readonly SERVICE_USER=vigia
-readonly BIN_PATH=/usr/local/bin/vigia
-readonly DATA_DIR=/var/lib/vigia
+readonly SERVICE_USER=custos
+readonly BIN_PATH=/usr/local/bin/custos
+readonly DATA_DIR=/var/lib/custos
 # Caracteres que admite la contraseña: valen tal cual en un archivo de entorno de systemd y de
 # `docker --env-file` (este último no quita comillas ni expande nada).
 readonly PW_CHARS='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._@%+:,=/!-'
@@ -28,10 +28,10 @@ PORT=$DEFAULT_PORT
 PORT_ARG=""
 PORT_ARG_SET=0
 PASSWORD_FILE=""
-ADMIN_PASSWORD=${VIGIA_ADMIN_PASSWORD:-}
-unset VIGIA_ADMIN_PASSWORD
-RELEASE_URL=${VIGIA_RELEASE_URL:-}
-IMAGE=${VIGIA_IMAGE:-}
+ADMIN_PASSWORD=${CUSTOS_ADMIN_PASSWORD:-}
+unset CUSTOS_ADMIN_PASSWORD
+RELEASE_URL=${CUSTOS_RELEASE_URL:-}
+IMAGE=${CUSTOS_IMAGE:-}
 ASSUME_YES=0
 DRY_RUN=0
 UNINSTALL=0
@@ -59,7 +59,7 @@ usage() {
   cat <<'EOF'
 Uso: install.sh [opciones]
 
-Instala Vigía en este servidor Linux con Docker, con Podman o directamente (servicio systemd).
+Instala Custos en este servidor Linux con Docker, con Podman o directamente (servicio systemd).
 Sin opciones pregunta el modo, el puerto y la contraseña del administrador.
 
   --mode docker|podman|direct   cómo instalarlo
@@ -73,7 +73,7 @@ Sin opciones pregunta el modo, el puerto y la contraseña del administrador.
   --image REF                   imagen de contenedor a descargar en vez de compilarla
   -h, --help                    esta ayuda
 
-Variables: VIGIA_ADMIN_PASSWORD, VIGIA_RELEASE_URL, VIGIA_IMAGE.
+Variables: CUSTOS_ADMIN_PASSWORD, CUSTOS_RELEASE_URL, CUSTOS_IMAGE.
 La contraseña no se pasa por argumento: se vería en la lista de procesos.
 Si no indicas ninguna, se genera una aleatoria y se muestra una sola vez al terminar.
 EOF
@@ -135,7 +135,7 @@ validate_args() {
 check_platform() {
   local os machine
   os=$(uname -s)
-  [ "$os" = Linux ] || die "Vigía se instala en Linux (este sistema es $os)."
+  [ "$os" = Linux ] || die "Custos se instala en Linux (este sistema es $os)."
   machine=$(uname -m)
   case $machine in
     x86_64|amd64) ARCH=amd64 ;;
@@ -147,13 +147,13 @@ check_platform() {
 have() { command -v "$1" >/dev/null 2>&1; }
 is_root() { [ "$(id -u)" = 0 ]; }
 
-# Dónde vive el archivo de entorno: /etc/vigia si somos root; si no, la configuración del usuario.
+# Dónde vive el archivo de entorno: /etc/custos si somos root; si no, la configuración del usuario.
 set_paths() {
   if is_root; then
-    ENV_FILE_REAL=/etc/vigia/vigia.env
+    ENV_FILE_REAL=/etc/custos/custos.env
     ENV_FILE=$INSTALL_ROOT$ENV_FILE_REAL
   else
-    ENV_FILE_REAL=${XDG_CONFIG_HOME:-$HOME/.config}/vigia/vigia.env
+    ENV_FILE_REAL=${XDG_CONFIG_HOME:-$HOME/.config}/custos/custos.env
     ENV_FILE=$ENV_FILE_REAL
   fi
 }
@@ -167,7 +167,7 @@ if [ -n "$SCRIPT_PATH" ] && [ -f "$SCRIPT_PATH" ]; then
   FROM_FILE=1
 fi
 
-in_repo() { [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/go.mod" ] && [ -d "$SCRIPT_DIR/cmd/vigia" ]; }
+in_repo() { [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/go.mod" ] && [ -d "$SCRIPT_DIR/cmd/custos" ]; }
 
 # --- preguntas --------------------------------------------------------------------------------
 # Con el script en un archivo se lee de la entrada estándar. Con `curl ... | bash` la entrada
@@ -250,11 +250,11 @@ SYSCTL="systemctl"
 WANTED_BY=multi-user.target
 set_podman_paths() {
   if is_root; then
-    QUADLET_FILE=$INSTALL_ROOT/etc/containers/systemd/vigia.container
+    QUADLET_FILE=$INSTALL_ROOT/etc/containers/systemd/custos.container
     SYSCTL="systemctl"
     WANTED_BY=multi-user.target
   else
-    QUADLET_FILE=${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/vigia.container
+    QUADLET_FILE=${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/custos.container
     SYSCTL="systemctl --user"
     WANTED_BY=default.target
   fi
@@ -263,15 +263,15 @@ set_podman_paths() {
 # --- instalaciones que ya existen ---------------------------------------------------------------
 docker_installed() { have docker && docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; }
 podman_installed() { [ -f "$QUADLET_FILE" ]; }
-direct_installed() { [ -f "$INSTALL_ROOT/etc/systemd/system/vigia.service" ] || [ -e "$INSTALL_ROOT/usr/local/bin/vigia" ]; }
+direct_installed() { [ -f "$INSTALL_ROOT/etc/systemd/system/custos.service" ] || [ -e "$INSTALL_ROOT/usr/local/bin/custos" ]; }
 
-# Dos Vigías a la vez se pelearían por el puerto: cambiar de modo exige desinstalar primero.
+# Dos Custos a la vez se pelearían por el puerto: cambiar de modo exige desinstalar primero.
 check_conflicts() {
   local other
   for other in docker podman direct; do
     [ "$other" != "$MODE" ] || continue
     if "${other}_installed"; then
-      die "Ya hay una instalación de Vigía en modo $other. Para cambiar de modo ejecuta primero ./install.sh --uninstall y luego vuelve a lanzar el instalador (los datos no se migran entre modos)."
+      die "Ya hay una instalación de Custos en modo $other. Para cambiar de modo ejecuta primero ./install.sh --uninstall y luego vuelve a lanzar el instalador (los datos no se migran entre modos)."
     fi
   done
 }
@@ -284,7 +284,7 @@ choose_mode() {
   dnote="(no encontrado)"; [ -z "$dv" ] || dnote="(detectado $dv)"
   pnote="(no encontrado)"; [ -z "$pv" ] || pnote="(detectado $pv)"
   if systemd_available; then snote="(servicio systemd)"; else snote="(sin systemd: solo instala el binario)"; fi
-  say "¿Cómo quieres instalar Vigía?"
+  say "¿Cómo quieres instalar Custos?"
   printf '  1) %-26s %s\n' "Docker" "$dnote"
   printf '  2) %-26s %s\n' "Podman" "$pnote"
   printf '  3) %-26s %s\n' "Directo en el servidor" "$snote"
@@ -384,7 +384,7 @@ env_get() { # env_get CLAVE
 
 env_unset() { # env_unset CLAVE
   local tmp
-  tmp=$(mktemp "${TMPDIR:-/tmp}/vigia-env.XXXXXX")
+  tmp=$(mktemp "${TMPDIR:-/tmp}/custos-env.XXXXXX")
   grep -v "^$1=" "$ENV_FILE" > "$tmp" || true
   cat "$tmp" > "$ENV_FILE"   # `cat >` conserva el dueño y los permisos del archivo
   rm -f "$tmp"
@@ -396,8 +396,8 @@ env_set() { # env_set CLAVE VALOR
 }
 
 env_content() {
-  printf 'VIGIA_PORT=%s\n' "$PORT"
-  if [ -n "$ADMIN_PASSWORD" ]; then printf 'VIGIA_ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD"; fi
+  printf 'CUSTOS_PORT=%s\n' "$PORT"
+  if [ -n "$ADMIN_PASSWORD" ]; then printf 'CUSTOS_ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD"; fi
 }
 
 # --- ejecución con --dry-run --------------------------------------------------------------------
@@ -414,7 +414,7 @@ write_file() { # write_file DESTINO MODO   (el contenido llega por la entrada es
   local dest=$1 mode=$2
   if [ "$DRY_RUN" = 1 ]; then
     printf '  [simulación] escribiría %s (modo %s):\n' "$dest" "$mode"
-    sed -e 's/^\(VIGIA_ADMIN_PASSWORD=\).*/\1********/' -e 's/^/      | /'
+    sed -e 's/^\(CUSTOS_ADMIN_PASSWORD=\).*/\1********/' -e 's/^/      | /'
     return 0
   fi
   mkdir -p "$(dirname "$dest")"
@@ -428,11 +428,11 @@ resolve_config() {
   if [ -f "$ENV_FILE" ]; then
     EXISTING=1
     say "Se encontró una instalación anterior ($ENV_FILE_REAL): se conservan sus datos y su configuración."
-    saved=$(env_get VIGIA_PORT)
+    saved=$(env_get CUSTOS_PORT)
     if [ "$PORT_ARG_SET" = 0 ]; then
       if [ -n "$saved" ]; then PORT=$saved; fi
     elif [ "$DRY_RUN" = 0 ]; then
-      env_set VIGIA_PORT "$PORT"
+      env_set CUSTOS_PORT "$PORT"
     fi
     ADMIN_PASSWORD=""
     return 0
@@ -440,7 +440,7 @@ resolve_config() {
   resolve_port
   resolve_password
   if port_in_use "$PORT"; then
-    warn "El puerto $PORT parece ocupado: Vigía no arrancará mientras otro programa lo use."
+    warn "El puerto $PORT parece ocupado: Custos no arrancará mientras otro programa lo use."
   fi
 }
 
@@ -459,7 +459,7 @@ fetch_image() { # fetch_image MOTOR ETIQUETA_LOCAL
     run "$1" build -t "$2" "$SCRIPT_DIR"
     IMAGE_REF=$2
   else
-    die "Vigía todavía no tiene versiones publicadas: ejecuta el instalador desde el repositorio clonado, o indica --image (contenedor) o --release-url (binario)."
+    die "Custos todavía no tiene versiones publicadas: ejecuta el instalador desde el repositorio clonado, o indica --image (contenedor) o --release-url (binario)."
   fi
 }
 
@@ -476,7 +476,7 @@ install_docker() {
 cleanup() { if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi; }
 
 # Comprueba la cabecera ELF: 64 bits, little endian y e_machine de la arquitectura pedida. Evita
-# instalar como servicio un bin/vigia compilado en macOS o para otra arquitectura.
+# instalar como servicio un bin/custos compilado en macOS o para otra arquitectura.
 elf_matches() { # elf_matches ARCHIVO ARQ
   local hex machine
   [ -f "$1" ] || return 1
@@ -499,7 +499,7 @@ fetch() { # fetch URL DESTINO
   elif have wget; then
     wget -qO "$2" "$1"
   else
-    die "Hace falta curl o wget para descargar Vigía."
+    die "Hace falta curl o wget para descargar Custos."
   fi
 }
 
@@ -516,11 +516,11 @@ sha256_of() {
 # Baja el .tar.gz y SHA256SUMS, comprueba la suma y extrae el binario. Nada se instala hasta aquí.
 download_release() {
   local base=${RELEASE_URL%/} name expected actual
-  name=vigia_linux_$ARCH.tar.gz
-  TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/vigia-install.XXXXXX")
-  BIN_SRC=$TMP_DIR/vigia
+  name=custos_linux_$ARCH.tar.gz
+  TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/custos-install.XXXXXX")
+  BIN_SRC=$TMP_DIR/custos
   if [ "$DRY_RUN" = 1 ]; then
-    printf '  [simulación] descargaría %s/%s y %s/SHA256SUMS, comprobaría la suma SHA-256 y extraería vigia\n' "$base" "$name" "$base"
+    printf '  [simulación] descargaría %s/%s y %s/SHA256SUMS, comprobaría la suma SHA-256 y extraería custos\n' "$base" "$name" "$base"
     return 0
   fi
   say "→ Descargando $base/$name"
@@ -530,21 +530,21 @@ download_release() {
   [ -n "$expected" ] || die "SHA256SUMS no incluye $name."
   actual=$(sha256_of "$TMP_DIR/$name")
   [ "$expected" = "$actual" ] || die "La descarga está dañada o alterada: no coincide la suma SHA-256 de $name."
-  tar -xzf "$TMP_DIR/$name" -C "$TMP_DIR" vigia || die "No se pudo extraer el binario de $name."
+  tar -xzf "$TMP_DIR/$name" -C "$TMP_DIR" custos || die "No se pudo extraer el binario de $name."
   elf_matches "$BIN_SRC" "$ARCH" || die "El binario descargado no es un ejecutable de Linux $ARCH."
 }
 
-# Dentro del repositorio: compila si hay herramientas (para no instalar un bin/vigia viejo) y, si no,
-# usa bin/vigia solo cuando es un ejecutable de esta arquitectura.
+# Dentro del repositorio: compila si hay herramientas (para no instalar un bin/custos viejo) y, si no,
+# usa bin/custos solo cuando es un ejecutable de esta arquitectura.
 local_binary() {
   local missing="" t
-  BIN_SRC=$SCRIPT_DIR/bin/vigia
+  BIN_SRC=$SCRIPT_DIR/bin/custos
   if have go && have node && have pnpm && have make; then
     run make -C "$SCRIPT_DIR" build
     [ "$DRY_RUN" = 0 ] || return 0
   else
     for t in go node pnpm make; do have "$t" || missing="$missing $t"; done
-    [ -e "$BIN_SRC" ] || die "No hay un binario de Vigía que instalar. Faltan para compilarlo:$missing. Instálalos y vuelve a ejecutar, o usa el modo Docker o Podman."
+    [ -e "$BIN_SRC" ] || die "No hay un binario de Custos que instalar. Faltan para compilarlo:$missing. Instálalos y vuelve a ejecutar, o usa el modo Docker o Podman."
   fi
   elf_matches "$BIN_SRC" "$ARCH" || die "$BIN_SRC no es un ejecutable de Linux $ARCH (¿se compiló en otro sistema?). Compílalo en este servidor con make build, o usa el modo Docker o Podman."
 }
@@ -555,7 +555,7 @@ get_binary() {
   elif in_repo; then
     local_binary
   else
-    die "Vigía todavía no tiene versiones publicadas: ejecuta el instalador desde el repositorio clonado, o indica --release-url (binario) o --image (contenedor)."
+    die "Custos todavía no tiene versiones publicadas: ejecuta el instalador desde el repositorio clonado, o indica --release-url (binario) o --image (contenedor)."
   fi
 }
 
@@ -566,7 +566,7 @@ require_direct() {
 unit_content() {
   cat <<UNIT
 [Unit]
-Description=Vigía, panel de monitorización
+Description=Custos, panel de monitorización
 After=network-online.target
 Wants=network-online.target
 
@@ -574,7 +574,7 @@ Wants=network-online.target
 User=$SERVICE_USER
 Group=$SERVICE_USER
 EnvironmentFile=$ENV_FILE_REAL
-Environment=VIGIA_DATA_DIR=$DATA_DIR
+Environment=CUSTOS_DATA_DIR=$DATA_DIR
 ExecStart=$BIN_PATH
 Restart=on-failure
 RestartSec=5
@@ -603,10 +603,10 @@ install_direct() {
   # El servicio (y quien lo arranque a mano como ese usuario) lee su propia configuración.
   run chown "$SERVICE_USER:$SERVICE_USER" "$ENV_FILE"
   if systemd_available; then
-    unit_content | write_file "$INSTALL_ROOT/etc/systemd/system/vigia.service" 644
+    unit_content | write_file "$INSTALL_ROOT/etc/systemd/system/custos.service" 644
     run systemctl daemon-reload
-    run systemctl enable vigia.service
-    run systemctl restart vigia.service
+    run systemctl enable custos.service
+    run systemctl restart custos.service
   else
     MANUAL_START=1
   fi
@@ -615,7 +615,7 @@ install_direct() {
 quadlet_content() {
   cat <<UNIT
 [Unit]
-Description=Vigía, panel de monitorización
+Description=Custos, panel de monitorización
 After=network-online.target
 Wants=network-online.target
 
@@ -646,7 +646,7 @@ install_podman() {
   # shellcheck disable=SC2086  # SYSCTL son dos palabras a propósito
   run $SYSCTL daemon-reload
   # shellcheck disable=SC2086
-  run $SYSCTL restart vigia.service
+  run $SYSCTL restart custos.service
 }
 
 # --- comprobación y resumen -------------------------------------------------------------------
@@ -661,11 +661,11 @@ http_get() {
 }
 
 healthcheck() {
-  local tries=${VIGIA_HEALTH_TRIES:-30} i=0 body
+  local tries=${CUSTOS_HEALTH_TRIES:-30} i=0 body
   if [ "$DRY_RUN" = 1 ] || [ "$MANUAL_START" = 1 ]; then HEALTH=skipped; return 0; fi
   if ! have curl && ! have wget; then
     HEALTH=skipped
-    warn "No hay curl ni wget: no se pudo comprobar que Vigía arrancó."
+    warn "No hay curl ni wget: no se pudo comprobar que Custos arrancó."
     return 0
   fi
   while [ "$i" -lt "$tries" ]; do
@@ -683,15 +683,15 @@ healthcheck() {
 }
 
 # La contraseña del archivo solo sirve para el primer arranque: una vez creado el administrador
-# Vigía la ignora, así que se quita para no dejarla en disco.
+# Custos la ignora, así que se quita para no dejarla en disco.
 forget_password() {
   [ "$HEALTH" = ok ] || return 0
-  [ -n "$(env_get VIGIA_ADMIN_PASSWORD)" ] || return 0
+  [ -n "$(env_get CUSTOS_ADMIN_PASSWORD)" ] || return 0
   if [ "$SETUP_DONE" = 1 ]; then
-    env_unset VIGIA_ADMIN_PASSWORD
+    env_unset CUSTOS_ADMIN_PASSWORD
     say "Se quitó la contraseña inicial de $ENV_FILE_REAL: ya existe el usuario $ADMIN_USER."
   else
-    warn "Vigía responde pero todavía pide crear el administrador; la contraseña inicial sigue en $ENV_FILE_REAL."
+    warn "Custos responde pero todavía pide crear el administrador; la contraseña inicial sigue en $ENV_FILE_REAL."
   fi
 }
 
@@ -705,9 +705,9 @@ logs_hint() {
   case $MODE in
     docker) printf 'docker logs -f %s' "$CONTAINER_NAME" ;;
     podman)
-      if is_root; then printf 'journalctl -u vigia -f'; else printf 'journalctl --user -u vigia -f'; fi ;;
+      if is_root; then printf 'journalctl -u custos -f'; else printf 'journalctl --user -u custos -f'; fi ;;
     direct)
-      if [ "$MANUAL_START" = 0 ]; then printf 'journalctl -u vigia -f'; fi ;;
+      if [ "$MANUAL_START" = 0 ]; then printf 'journalctl -u custos -f'; fi ;;
   esac
 }
 
@@ -718,19 +718,19 @@ print_summary() {
     return 0
   fi
   if [ "$HEALTH" = fail ]; then
-    warn "Vigía no respondió en http://127.0.0.1:$PORT tras esperar. Revisa los logs: $(logs_hint)"
-    if [ -n "$(env_get VIGIA_ADMIN_PASSWORD)" ]; then
+    warn "Custos no respondió en http://127.0.0.1:$PORT tras esperar. Revisa los logs: $(logs_hint)"
+    if [ -n "$(env_get CUSTOS_ADMIN_PASSWORD)" ]; then
       warn "La contraseña inicial sigue en $ENV_FILE_REAL y se aplicará en el próximo arranque correcto."
     fi
   elif [ "$MANUAL_START" = 1 ]; then
-    say "Vigía está instalado, pero este servidor no usa systemd y no se ha arrancado."
+    say "Custos está instalado, pero este servidor no usa systemd y no se ha arrancado."
     say "Arráncalo como el usuario $SERVICE_USER, leyendo su configuración:"
-    say "  sudo -u $SERVICE_USER sh -c 'set -a; . $ENV_FILE_REAL; set +a; VIGIA_DATA_DIR=$DATA_DIR exec $BIN_PATH'"
-    if [ -n "$(env_get VIGIA_ADMIN_PASSWORD)" ]; then
+    say "  sudo -u $SERVICE_USER sh -c 'set -a; . $ENV_FILE_REAL; set +a; CUSTOS_DATA_DIR=$DATA_DIR exec $BIN_PATH'"
+    if [ -n "$(env_get CUSTOS_ADMIN_PASSWORD)" ]; then
       say "La contraseña inicial queda en $ENV_FILE_REAL hasta el primer arranque; bórrala de ahí cuando ya puedas entrar."
     fi
   else
-    say "Vigía está instalado."
+    say "Custos está instalado."
   fi
   say ""
   say "  Panel:       http://$(server_address):$PORT"
@@ -748,7 +748,7 @@ print_summary() {
   if [ -n "$(logs_hint)" ]; then say "  Ver los logs:  $(logs_hint)"; fi
   say "  Actualizar:    git pull && ./install.sh --mode $MODE"
   say "  Desinstalar:   ./install.sh --uninstall   (conserva los datos; añade --purge para borrarlos)"
-  say "Vigía no guarda una contraseña recuperable: si pierdes la del administrador hay que borrar los datos."
+  say "Custos no guarda una contraseña recuperable: si pierdes la del administrador hay que borrar los datos."
   say "No lo expongas a internet: pensado para la red local o una VPN."
 }
 
@@ -756,7 +756,7 @@ print_summary() {
 confirm_purge() {
   local answer
   if [ "$ASSUME_YES" = 1 ]; then return 0; fi
-  warn "--purge borra los datos de Vigía (usuarios, sesiones y configuración) y no se puede deshacer."
+  warn "--purge borra los datos de Custos (usuarios, sesiones y configuración) y no se puede deshacer."
   ask answer "Escribe 'sí' para confirmar"
   case $answer in
     sí|Sí|SÍ|si|Si|SI) return 0 ;;
@@ -766,9 +766,9 @@ confirm_purge() {
 
 uninstall_direct() {
   if systemd_available; then
-    run systemctl disable --now vigia.service || true
+    run systemctl disable --now custos.service || true
   fi
-  run rm -f "$INSTALL_ROOT/etc/systemd/system/vigia.service"
+  run rm -f "$INSTALL_ROOT/etc/systemd/system/custos.service"
   if systemd_available; then run systemctl daemon-reload; fi
   run rm -f "$INSTALL_ROOT$BIN_PATH"
   if [ "$PURGE" = 1 ]; then
@@ -784,7 +784,7 @@ uninstall_docker() {
 
 uninstall_podman() {
   # shellcheck disable=SC2086  # SYSCTL son dos palabras a propósito
-  run $SYSCTL stop vigia.service || true
+  run $SYSCTL stop custos.service || true
   run rm -f "$QUADLET_FILE"
   # shellcheck disable=SC2086
   run $SYSCTL daemon-reload
@@ -798,7 +798,7 @@ do_uninstall() {
   if docker_installed; then has_docker=1; fi
   if podman_installed; then has_podman=1; fi
   if [ $((has_direct + has_docker + has_podman)) -eq 0 ]; then
-    say "No se encontró ninguna instalación de Vigía."
+    say "No se encontró ninguna instalación de Custos."
     return 0
   fi
   if [ "$has_direct" = 1 ] && ! is_root; then
@@ -810,9 +810,9 @@ do_uninstall() {
   if [ "$has_podman" = 1 ]; then uninstall_podman; fi
   if [ "$PURGE" = 1 ]; then
     run rm -f "$ENV_FILE"
-    say "Vigía se desinstaló y se borraron sus datos."
+    say "Custos se desinstaló y se borraron sus datos."
   else
-    say "Vigía se desinstaló. Se conservaron los datos y la configuración ($ENV_FILE_REAL)."
+    say "Custos se desinstaló. Se conservaron los datos y la configuración ($ENV_FILE_REAL)."
     say "Para borrarlos también: ./install.sh --uninstall --purge"
   fi
 }

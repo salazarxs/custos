@@ -19,7 +19,7 @@ export function SetupPage() {
   return (
     <AuthCard
       title="Crea tu cuenta de administrador"
-      description="Vigía tiene una sola cuenta. La usarás para entrar al panel."
+      description="Custos tiene una sola cuenta. La usarás para entrar al panel."
     >
       <form className={formClass} onSubmit={submit}>
         <Field

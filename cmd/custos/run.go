@@ -11,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"vigia/internal/api"
-	"vigia/internal/auth"
-	"vigia/internal/config"
-	"vigia/internal/hostinfo"
-	"vigia/internal/store"
-	"vigia/internal/webui"
+	"custos/internal/api"
+	"custos/internal/auth"
+	"custos/internal/config"
+	"custos/internal/hostinfo"
+	"custos/internal/store"
+	"custos/internal/webui"
 )
 
 const (
@@ -46,7 +46,7 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 		err := svc.Bootstrap(ctx, "admin", cfg.AdminPassword)
 		if err != nil && !errors.Is(err, store.ErrSetupDone) {
 			ln.Close()
-			return fmt.Errorf("crear el administrador inicial con VIGIA_ADMIN_PASSWORD: %w", err)
+			return fmt.Errorf("crear el administrador inicial con CUSTOS_ADMIN_PASSWORD: %w", err)
 		}
 	}
 
@@ -78,7 +78,7 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 		// Sin WriteTimeout: los logs en vivo del hito 4 mantienen respuestas abiertas.
 	}
 
-	slog.Info("Vigía escuchando", "dirección", ln.Addr().String(), "datos", cfg.DataDir)
+	slog.Info("Custos escuchando", "dirección", ln.Addr().String(), "datos", cfg.DataDir)
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
 
@@ -117,7 +117,7 @@ func ensureWritable(dir string) error {
 }
 
 func noWriteError(dir string, cause error) error {
-	return fmt.Errorf("la carpeta de datos %s no tiene permisos de escritura para el usuario que ejecuta Vigía (%w). "+
+	return fmt.Errorf("la carpeta de datos %s no tiene permisos de escritura para el usuario que ejecuta Custos (%w). "+
 		"Si usas Docker con una carpeta del servidor montada en /data, ejecuta en el servidor: chown 65532:65532 %s",
 		dir, cause, dir)
 }

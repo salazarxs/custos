@@ -8,12 +8,12 @@ export class ApiError extends Error {
   }
 }
 
-const NETWORK_ERROR = 'No se pudo conectar con Vigía'
+const NETWORK_ERROR = 'No se pudo conectar con Custos'
 
 type Init = { method?: string; body?: unknown }
 
 /**
- * Llama a la API de Vigía (mismo origen, con la cookie de sesión).
+ * Llama a la API de Custos (mismo origen, con la cookie de sesión).
  * Si la respuesta no es 2xx lanza ApiError con el mensaje en español que manda el servidor.
  */
 export async function api<T>(path: string, init: Init = {}): Promise<T> {

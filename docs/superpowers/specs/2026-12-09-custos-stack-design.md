@@ -1,8 +1,8 @@
-# Vigía — Diseño de stack y arquitectura (MVP)
+# Custos — Diseño de stack y arquitectura (MVP)
 
 ## Contexto
 
-Vigía es un panel de monitoreo self-hosted que reemplaza en una sola app a Uptime Kuma (chequeos + alertas), Beszel (métricas de host y contenedores) y Dozzle (logs en vivo). El alcance y el diseño visual están en `inspiracion/vigia-ui.html` (7 pantallas) y en `CLAUDE.md`. La idea original está en `inspiracion/stack-monitoreo.md`. Todavía no hay código, git ni stack elegido.
+Custos es un panel de monitoreo self-hosted que reemplaza en una sola app a Uptime Kuma (chequeos + alertas), Beszel (métricas de host y contenedores) y Dozzle (logs en vivo). El alcance y el diseño visual están en `inspiracion/custos-ui.html` (7 pantallas) y en `CLAUDE.md`. La idea original está en `inspiracion/stack-monitoreo.md`. Todavía no hay código, git ni stack elegido.
 
 La idea inicial era Next.js. Este documento fija el stack y la arquitectura para empezar a construir.
 
@@ -26,7 +26,7 @@ La idea inicial era Next.js. Este documento fija el stack y la arquitectura para
 **No objetivos (fuera del MVP):** salud SMART de discos, historial de logs a largo plazo (estilo Loki), varios servidores (solo se deja preparado, ver abajo), traducción a otros idiomas.
 
 **Anti-objetivos (fallaría aunque funcione):**
-- Que Vigía sea lo que más consume en el servidor.
+- Que Custos sea lo que más consume en el servidor.
 - Que la página de estado filtre IPs, puertos o hostnames internos.
 - Que instalarlo requiera algo más que un compose con montajes de solo lectura.
 
@@ -47,7 +47,7 @@ La idea inicial era Next.js. Este documento fija el stack y la arquitectura para
 
 ## Arquitectura
 
-Un solo proceso `vigia` (Go) con módulos internos que se comunican en memoria. Sirve la API JSON, los streams SSE y la SPA embebida (`embed.FS`) en un único puerto.
+Un solo proceso `custos` (Go) con módulos internos que se comunican en memoria. Sirve la API JSON, los streams SSE y la SPA embebida (`embed.FS`) en un único puerto.
 
 **Módulos:**
 - **`monitor`:** scheduler con una goroutine por monitor, más los checkers HTTP, TCP, ping, DNS y Docker. Para Docker, "caído" significa que el contenedor no está en `running` o que su healthcheck es `unhealthy`. "Probar ahora" corre el mismo checker de forma síncrona y devuelve el desglose de tiempos (DNS, conexión, TLS, primer byte).
@@ -138,8 +138,8 @@ Lo que define el mockup:
 ## Estructura del repo
 
 ```
-vigia/
-  cmd/vigia/            # main: arma los módulos y arranca el servidor
+custos/
+  cmd/custos/            # main: arma los módulos y arranca el servidor
   internal/
     monitor/  metrics/  logs/  alert/  store/  api/
     webui/              # embed.FS del build de web/
@@ -188,7 +188,7 @@ vigia/
 
 ## Después de aprobar
 
-1. Guardar este diseño en `docs/superpowers/specs/2026-12-09-vigia-stack-design.md` y hacer `git init` con un primer commit.
+1. Guardar este diseño en `docs/superpowers/specs/2026-12-09-custos-stack-design.md` y hacer `git init` con un primer commit.
 2. Actualizar `CLAUDE.md` con el stack y los comandos de build, lint y test, incluyendo cómo correr un solo test: `go test ./internal/monitor -run TestNombre` y `pnpm --dir web vitest run ruta`.
 3. Escribir el plan de implementación detallado del **hito 1** (skill writing-plans).
 
@@ -204,4 +204,4 @@ vigia/
   - Detener un contenedor y ver el monitor caído y la alerta en Telegram.
   - Revisar que la página de estado no contenga IPs, buscando con `curl` en la respuesta pública.
   - Comprobar que el puerto público responde 404 a cualquier ruta que no sea la página de estado.
-  - Medir el consumo en la Pi o en el servidor con `docker stats vigia` contra el presupuesto: menos de 50 MB y menos de 2 % de CPU.
+  - Medir el consumo en la Pi o en el servidor con `docker stats custos` contra el presupuesto: menos de 50 MB y menos de 2 % de CPU.

@@ -1,14 +1,14 @@
-# Vigía — Hito 1: esqueleto Implementation Plan
+# Custos — Hito 1: esqueleto Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Un binario Go que sirve una SPA React embebida con el layout del mockup, cuenta de administrador (configuración inicial + login) sobre SQLite con migraciones, e imagen Docker con `compose.yaml`.
 
-**Architecture:** Un solo proceso `vigia` con módulos internos (`config`, `store`, `auth`, `hostinfo`, `api`, `webui`) que escucha en un puerto y sirve API JSON y SPA. La SPA (`web/`, Vite) se compila y se copia a `internal/webui/dist` para embeberla con `embed.FS`. Este hito no incluye monitores, métricas, logs, alertas ni página de estado: esas rutas son pantallas vacías.
+**Architecture:** Un solo proceso `custos` con módulos internos (`config`, `store`, `auth`, `hostinfo`, `api`, `webui`) que escucha en un puerto y sirve API JSON y SPA. La SPA (`web/`, Vite) se compila y se copia a `internal/webui/dist` para embeberla con `embed.FS`. Este hito no incluye monitores, métricas, logs, alertas ni página de estado: esas rutas son pantallas vacías.
 
 **Tech Stack:** Go 1.27, `net/http`, `modernc.org/sqlite`, `golang.org/x/crypto/argon2`; React + TypeScript + Vite, React Router, TanStack Query, Vitest + Testing Library, CSS Modules, `@fontsource/ibm-plex-*`.
 
-**Spec:** `docs/superpowers/specs/2026-12-09-vigia-stack-design.md` (hito 1). Mockup: `inspiracion/vigia-ui.html`, resumido en `CLAUDE.md`.
+**Spec:** `docs/superpowers/specs/2026-12-09-custos-stack-design.md` (hito 1). Mockup: `inspiracion/custos-ui.html`, resumido en `CLAUDE.md`.
 
 ## Global Constraints
 
@@ -44,8 +44,8 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
 | `GET /api/host` | sí | `200 {"hostname":string,"os":string,"uptime_seconds":number}` | `401` |
 | cualquier otra `/api/*` | | | `404 {"error":"No encontrado"}` |
 
-- Los errores son `{"error":"<mensaje en español>"}`. Mensajes fijos: `401 → "Usuario o contraseña incorrectos"`; sin sesión → `"No has iniciado sesión"`; `409 → "Vigía ya tiene una cuenta de administrador"`; `429 → "Demasiados intentos. Prueba de nuevo en N min"`.
-- Cookie `vigia_session`: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Max-Age` de 30 días.
+- Los errores son `{"error":"<mensaje en español>"}`. Mensajes fijos: `401 → "Usuario o contraseña incorrectos"`; sin sesión → `"No has iniciado sesión"`; `409 → "Custos ya tiene una cuenta de administrador"`; `429 → "Demasiados intentos. Prueba de nuevo en N min"`.
+- Cookie `custos_session`: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Max-Age` de 30 días.
 - Usuario: 3–32 caracteres entre `[a-z0-9._-]` (se recorta y pasa a minúsculas). Contraseña: 8–128 caracteres.
 - `uptime_seconds <= 0` o `os == ""` significan "desconocido" y la UI omite ese dato.
 
@@ -54,7 +54,7 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
 ### Task 1: Repositorio, módulo Go y configuración
 
 **Files:**
-- Create: `go.mod` (`module vigia`), `internal/config/config.go`, `internal/config/config_test.go`
+- Create: `go.mod` (`module custos`), `internal/config/config.go`, `internal/config/config_test.go`
 - Modify: `.gitignore` (se mantiene `/web/dist/` y se añaden `/internal/webui/dist/*` y `!/internal/webui/dist/.gitkeep`, para que el build embebido no se versione pero la carpeta sí exista)
 - Create: `internal/webui/dist/.gitkeep`
 
@@ -63,10 +63,10 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
   ```go
   package config
   type Config struct {
-      Port          int    // VIGIA_PORT, por defecto 8420, rango 1–65535
-      DataDir       string // VIGIA_DATA_DIR, por defecto "./data"
-      AdminPassword string // VIGIA_ADMIN_PASSWORD, opcional
-      TrustProxy    bool   // VIGIA_TRUST_PROXY: solo "1" o "true" activan
+      Port          int    // CUSTOS_PORT, por defecto 8420, rango 1–65535
+      DataDir       string // CUSTOS_DATA_DIR, por defecto "./data"
+      AdminPassword string // CUSTOS_ADMIN_PASSWORD, opcional
+      TrustProxy    bool   // CUSTOS_TRUST_PROXY: solo "1" o "true" activan
       HostRoot      string // HOST_ROOT, por defecto "/"
       HostProc      string // HOST_PROC, por defecto "/proc"
   }
@@ -77,10 +77,10 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
 - [ ] **Step 2: Escribir los tests en `config_test.go`.**
   - `TestLoadDefaults`: con un `getenv` vacío da `Port 8420`, `DataDir "./data"`, `HostRoot "/"`, `HostProc "/proc"`, `TrustProxy false`.
   - `TestLoadOverrides`: respeta cada variable.
-  - `TestLoadRejectsInvalidPort`: `"abc"`, `"0"` y `"70000"` devuelven un error que contiene `VIGIA_PORT`.
+  - `TestLoadRejectsInvalidPort`: `"abc"`, `"0"` y `"70000"` devuelven un error que contiene `CUSTOS_PORT`.
   - `TestTrustProxyParsing`: `"1"` y `"true"` dan `true`; `""`, `"0"` y `"no"` dan `false`.
 - [ ] **Step 3: Ejecutar** `go test ./internal/config -v`. Esperado: FAIL, el paquete no compila.
-- [ ] **Step 4: Crear `go.mod`** con `go mod init vigia` e implementar `Load`. Los errores van en español, por ejemplo `VIGIA_PORT inválido: "abc" (usa un número entre 1 y 65535)`.
+- [ ] **Step 4: Crear `go.mod`** con `go mod init custos` e implementar `Load`. Los errores van en español, por ejemplo `CUSTOS_PORT inválido: "abc" (usa un número entre 1 y 65535)`.
 - [ ] **Step 5: Ajustar `.gitignore`** como se indica arriba y crear `internal/webui/dist/.gitkeep`.
 - [ ] **Step 6: Ejecutar** `go test ./internal/config -v`. Esperado: PASS.
 - [ ] **Step 7: Commit.** `git add -A && git commit -m "chore: módulo Go, configuración y .gitignore"`. Es el primer commit: incluye `CLAUDE.md`, `inspiracion/` y `docs/`.
@@ -119,7 +119,7 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
 - [ ] **Step 2: Ejecutar** `go test ./internal/store -v`. Esperado: FAIL, no compila.
 - [ ] **Step 3: Implementar `Open`.**
   - Si la carpeta no existe, crearla con `MkdirAll(dir, 0700)`. Si existe, no tocar su modo: forzar un `Chmod` ocultaría el problema de permisos que la tarea 7 debe reportar.
-  - Abrir `vigia.db` con el driver `modernc.org/sqlite` y los pragmas `journal_mode(WAL)`, `busy_timeout(5000)` y `foreign_keys(1)`.
+  - Abrir `custos.db` con el driver `modernc.org/sqlite` y los pragmas `journal_mode(WAL)`, `busy_timeout(5000)` y `foreign_keys(1)`.
   - Usar `SetMaxOpenConns(1)`: un solo escritor evita `SQLITE_BUSY`. Se revisa en el hito 3, cuando entren las escrituras en lote de métricas.
 - [ ] **Step 4: Implementar las migraciones** en `migrate.go`.
   - Leer `migrations/*.sql` con `embed.FS`, ordenados por nombre. El número del prefijo es la versión.
@@ -233,8 +233,8 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
 
 - [ ] **Step 1: Escribir los tests en `api_test.go`** (`httptest.NewServer` con un `Store` temporal; la tabla de arriba fija estados y cuerpos).
   - `TestStateBeforeSetup`: `setup_required` es `true` y `authenticated` es `false`.
-  - `TestSetupCreatesAdminAndSession`: responde 201 con una cookie `vigia_session` `HttpOnly` y `SameSite=Strict`, y con esa cookie `GET /api/host` responde 200.
-  - `TestSetupTwiceReturns409`: el cuerpo es `{"error":"Vigía ya tiene una cuenta de administrador"}`.
+  - `TestSetupCreatesAdminAndSession`: responde 201 con una cookie `custos_session` `HttpOnly` y `SameSite=Strict`, y con esa cookie `GET /api/host` responde 200.
+  - `TestSetupTwiceReturns409`: el cuerpo es `{"error":"Custos ya tiene una cuenta de administrador"}`.
   - `TestSetupValidation`: usuario `"ab"` y contraseña de 7 caracteres dan 400 con el mensaje en español.
   - `TestLoginBadCredentialsAreIdentical`: usuario inexistente y contraseña incorrecta dan el mismo estado 401 y el mismo cuerpo, byte a byte.
   - `TestLoginRateLimited`: tras 5 fallos desde la misma IP, el 6.º intento da 429 con `Retry-After`, y una contraseña correcta enviada en ese momento también da 429.
@@ -298,7 +298,7 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
 ### Task 7: Arranque del proceso
 
 **Files:**
-- Create: `cmd/vigia/main.go`, `cmd/vigia/run.go`, `cmd/vigia/run_test.go`
+- Create: `cmd/custos/main.go`, `cmd/custos/run.go`, `cmd/custos/run_test.go`
 
 **Interfaces:**
 - Consumes: `config.Load`, `store.Open`, `auth.NewService`, `api.NewRouter`, `webui.Handler`, `hostinfo.Read`.
@@ -308,7 +308,7 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
   - `TestRunServesAndShutsDown`: `GET /api/auth/state` responde 200; al cancelar el contexto, `run` devuelve `nil`.
   - `TestRunSeedsAdminFromEnv`: con `cfg.AdminPassword = "una-contraseña-larga"`, `POST /api/auth/login` con `admin` y esa contraseña da 200 sin pasar por `setup`; con la variable vacía, `setup_required` es `true`.
   - `TestRunFailsCleanlyWhenDataDirIsUnwritable`: con una carpeta en modo `0500` (se omite si `os.Geteuid() == 0`), `run` devuelve un error en español que contiene la ruta y la frase `permisos de escritura`, y no entra en pánico.
-- [ ] **Step 2: Ejecutar** `go test ./cmd/vigia -v`. Esperado: FAIL.
+- [ ] **Step 2: Ejecutar** `go test ./cmd/custos -v`. Esperado: FAIL.
 - [ ] **Step 3: Implementar `run`.**
   - Abrir el `Store` y, si no hay usuarios y `AdminPassword != ""`, llamar a `Bootstrap("admin", …)`.
   - Montar el router con `auth.NewLimiter(5, 15*time.Minute, time.Now)` y `Host: func() hostinfo.Info { return hostinfo.Read(cfg.HostRoot, cfg.HostProc) }`.
@@ -322,7 +322,7 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
   - Capturar `SIGINT` y `SIGTERM` con `signal.NotifyContext`.
   - Registrar con `log/slog` (texto).
   - Ante un error, imprimirlo en `stderr` y salir con código 1.
-- [ ] **Step 5: Ejecutar** `go test ./... -race`. Esperado: PASS. Después `go run ./cmd/vigia` y `curl -s localhost:8420/api/auth/state` devuelve `{"setup_required":true,"authenticated":false}`; `curl -si localhost:8420/` devuelve 503 con el aviso de que falta compilar la interfaz.
+- [ ] **Step 5: Ejecutar** `go test ./... -race`. Esperado: PASS. Después `go run ./cmd/custos` y `curl -s localhost:8420/api/auth/state` devuelve `{"setup_required":true,"authenticated":false}`; `curl -si localhost:8420/` devuelve 503 con el aviso de que falta compilar la interfaz.
 - [ ] **Step 6: Commit.** `git add cmd && git commit -m "feat: arranque del proceso, apagado ordenado y administrador inicial por entorno"`.
 
 ### Task 8: Andamiaje de la SPA, tokens y formato
@@ -344,7 +344,7 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
   - Dependencias de desarrollo: `vite`, `@vitejs/plugin-react`, `typescript`, `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`, `@types/react`, `@types/react-dom`.
   - Scripts: `dev`, `build` (`tsc --noEmit && vite build`), `test` (`vitest run`).
   - `vite.config.ts`: plugin de React, `test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'] }`, y proxy de `/api` hacia `http://localhost:8420` **sin** `changeOrigin`. Con `changeOrigin` el `Host` cambia y la verificación de `Origin` de la tarea 5 rechazaría todos los `POST` en desarrollo.
-  - `index.html`: `<html lang="es">`, `<meta name="color-scheme" content="dark">` y título `Vigía`.
+  - `index.html`: `<html lang="es">`, `<meta name="color-scheme" content="dark">` y título `Custos`.
 - [ ] **Step 2: Escribir `format.test.ts`** (`NBSP = " "`).
   - `formatNumber(99.41, 2)` es `"99,41"` y `formatNumber(9.4, 1)` es `"9,4"`.
   - `formatPercent(99.41)` es `` `99,41${NBSP}%` ``, `formatPercent(100)` es `` `100${NBSP}%` `` y `formatPercent(99.9)` es `` `99,9${NBSP}%` ``.
@@ -366,7 +366,7 @@ Entradas y condiciones que el spec no nombra y que más probablemente se encuent
     --font-mono:'IBM Plex Mono',ui-monospace,monospace;
   }
   ```
-- [ ] **Step 6: Escribir `global.css`.** Reset del `body` (margen 0, fondo `--bg-page`, color `--text`, fuente `--font-sans`, `font-variant-numeric: tabular-nums`), enlaces con `--accent` y hover `--accent-hover`, transición de color de `--dur` con `--ease`, y foco `outline: 2px solid var(--accent); outline-offset: 2px`. En `main.tsx` importar `@fontsource/ibm-plex-sans/{400,500,600}.css`, `@fontsource/ibm-plex-mono/{400,500}.css`, `tokens.css` y `global.css`. Las fuentes van locales: Vigía no debe llamar a Google Fonts.
+- [ ] **Step 6: Escribir `global.css`.** Reset del `body` (margen 0, fondo `--bg-page`, color `--text`, fuente `--font-sans`, `font-variant-numeric: tabular-nums`), enlaces con `--accent` y hover `--accent-hover`, transición de color de `--dur` con `--ease`, y foco `outline: 2px solid var(--accent); outline-offset: 2px`. En `main.tsx` importar `@fontsource/ibm-plex-sans/{400,500,600}.css`, `@fontsource/ibm-plex-mono/{400,500}.css`, `tokens.css` y `global.css`. Las fuentes van locales: Custos no debe llamar a Google Fonts.
 - [ ] **Step 7: Ejecutar** `pnpm --dir web install && pnpm --dir web test && pnpm --dir web build`. Esperado: tests en PASS y `web/dist` generado sin errores de tipos.
 - [ ] **Step 8: Commit.** `git add web .gitignore && git commit -m "feat(web): andamiaje Vite, tokens de diseño y formato en español"`. Incluye `pnpm-lock.yaml`.
 
@@ -392,10 +392,10 @@ La barra lateral replica exactamente la del mockup:
 - Contenedor `display:flex; flex-wrap:wrap; min-height:100vh`.
 - `nav`: `flex:1 1 240px; max-width:256px; padding:20px 12px; background:var(--bg-sidebar); border-right:1px solid var(--border); display:flex; flex-direction:column; gap:24px`.
 - `main`: `flex:999 1 560px; min-width:0; padding:32px; display:flex; flex-direction:column; gap:32px`.
-- **Marca:** 32 px de alto, `padding:0 8px`, icono de 18 px con trazo 1.75 en `--text` y texto "Vigía" de 17 px, peso 500.
+- **Marca:** 32 px de alto, `padding:0 8px`, icono de 18 px con trazo 1.75 en `--text` y texto "Custos" de 17 px, peso 500.
 - **Bloque Host:** etiqueta "Host" de 12 px en `--text-muted`; fila con punto de 6 px (`--up`) y el hostname en mono de 13 px; debajo, en mono de 12 px y `--text-muted`, `[os, "arriba " + formatUptime(...)]` unidos con ` · `, omitiendo los datos desconocidos.
 - **Enlaces:** alto 40, `padding:0 8px`, radio 8, gap 10, texto de 14 px en `--text-2`, icono de 18 px (24×24, sin relleno, trazo 1.5, extremos y uniones redondos) con trazo `--text-muted`. Activo: fondo `--bg-raised`, `box-shadow: inset 0 1px 0 rgba(255,255,255,0.06)`, texto `--text` con peso 500 e icono con trazo `--text-2`.
-- **Tarjeta "Sin heartbeat externo":** al fondo (`margin-top:auto`), `padding:12px`, radio 12, fondo `--bg-card`, borde `--border`, gap 8. Punto de 6 px en `--warn`, título de 13 px con peso 500, texto de 13 px con interlineado 20 px en `--text-2` ("Si este servidor se apaga, Vigía no puede avisarte") y enlace "Configurar" a `/alertas`. En este hito es fija; el hito 5 la oculta cuando haya heartbeat.
+- **Tarjeta "Sin heartbeat externo":** al fondo (`margin-top:auto`), `padding:12px`, radio 12, fondo `--bg-card`, borde `--border`, gap 8. Punto de 6 px en `--warn`, título de 13 px con peso 500, texto de 13 px con interlineado 20 px en `--text-2` ("Si este servidor se apaga, Custos no puede avisarte") y enlace "Configurar" a `/alertas`. En este hito es fija; el hito 5 la oculta cuando haya heartbeat.
 
 | Enlace (ruta) | Iconos (SVG, viewBox 24×24) |
 |---|---|
@@ -416,7 +416,7 @@ La insignia "1 caído" del enlace Monitores llega en el hito 2 y aquí no se dib
   - `omits unknown host data`: con `os:""` y `uptime_seconds:0` no aparece `arriba` ni un ` · ` suelto.
   - `heartbeat card links to alerts`: el enlace `Configurar` apunta a `/alertas`.
 - [ ] **Step 2: Ejecutar** `pnpm --dir web vitest run src/components/Sidebar.test.tsx`. Esperado: FAIL.
-- [ ] **Step 3: Implementar `client.ts` y `host.ts`.** El cliente usa `fetch` con `credentials: 'same-origin'`, serializa el cuerpo a JSON y, si la respuesta no es 2xx, lanza `ApiError` con el `error` del cuerpo (o `"No se pudo conectar con Vigía"` si no hay cuerpo JSON).
+- [ ] **Step 3: Implementar `client.ts` y `host.ts`.** El cliente usa `fetch` con `credentials: 'same-origin'`, serializa el cuerpo a JSON y, si la respuesta no es 2xx, lanza `ApiError` con el `error` del cuerpo (o `"No se pudo conectar con Custos"` si no hay cuerpo JSON).
 - [ ] **Step 4: Implementar `icons.tsx`, `Sidebar`, `Layout` y `Placeholder`.**
   - Las rutas viven en `App.tsx` con React Router: `Layout` con `<Outlet />`.
   - `Placeholder` recibe un título y muestra un `h1` de 28 px con peso 600 más el texto "Esta sección llega en un próximo hito".
@@ -443,8 +443,8 @@ Diseño (el mockup no tiene estas pantallas, así que son decisiones propias): u
 
 Textos:
 - Login: título "Inicia sesión", campos "Usuario" y "Contraseña", botón "Entrar".
-- Setup: título "Crea tu cuenta de administrador", texto "Vigía tiene una sola cuenta. La usarás para entrar al panel.", campos "Usuario", "Contraseña" y "Repite la contraseña", botón "Crear cuenta".
-- Mensajes: contraseñas distintas → "Las contraseñas no coinciden" (sin llamar al servidor); `429` → el mensaje del servidor; fallo de red → "No se pudo conectar con Vigía".
+- Setup: título "Crea tu cuenta de administrador", texto "Custos tiene una sola cuenta. La usarás para entrar al panel.", campos "Usuario", "Contraseña" y "Repite la contraseña", botón "Crear cuenta".
+- Mensajes: contraseñas distintas → "Las contraseñas no coinciden" (sin llamar al servidor); `429` → el mensaje del servidor; fallo de red → "No se pudo conectar con Custos".
 
 - [ ] **Step 1: Escribir `auth.test.tsx`** (con `fetch` simulado).
   - `AuthGate shows setup when setup_required`.
@@ -471,18 +471,18 @@ Textos:
 
 - [ ] **Step 1: Escribir el `Makefile`** (compatible con GNU Make 3.81).
   - `web-build`: `pnpm --dir web install --frozen-lockfile`, `pnpm --dir web build`, vaciar `internal/webui/dist/*` con un glob (así no se borra `.gitkeep`) y `cp -R web/dist/. internal/webui/dist/`.
-  - `build`: `web-build` y `go build -trimpath -ldflags="-s -w" -o bin/vigia ./cmd/vigia`.
-  - `dev`: `$(MAKE) -j2 dev-api dev-web`. `dev-api` es `VIGIA_DATA_DIR=./data go run ./cmd/vigia` y `dev-web` es `pnpm --dir web dev`.
+  - `build`: `web-build` y `go build -trimpath -ldflags="-s -w" -o bin/custos ./cmd/custos`.
+  - `dev`: `$(MAKE) -j2 dev-api dev-web`. `dev-api` es `CUSTOS_DATA_DIR=./data go run ./cmd/custos` y `dev-web` es `pnpm --dir web dev`.
   - `test`: `go test ./... -race` y `pnpm --dir web test`.
   - `lint`: `go vet ./...` y `pnpm --dir web exec tsc --noEmit`.
-  - `docker`: `docker build -t vigia:dev .`.
+  - `docker`: `docker build -t custos:dev .`.
 - [ ] **Step 2: Escribir el `Dockerfile`** multi-stage.
   - Etapa `web`: `--platform=$BUILDPLATFORM node:22-alpine`, `corepack enable`, `pnpm install --frozen-lockfile` y `pnpm build`.
   - Etapa `build`: `--platform=$BUILDPLATFORM golang:1.27-alpine` (verificar que el tag exista); descargar módulos primero y copiar el resultado de `web` a `internal/webui/dist`. Compilar con `CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w"`. Crear `/data-skel`.
-  - Etapa final: `gcr.io/distroless/static:nonroot` (trae certificados CA y zona horaria). `COPY --from=build --chown=65532:65532 /data-skel /data` para que un volumen con nombre herede el dueño del usuario sin privilegios. `ENV VIGIA_DATA_DIR=/data HOST_ROOT=/host/root HOST_PROC=/host/proc`, `VOLUME /data`, `EXPOSE 8420` y `ENTRYPOINT ["/vigia"]`.
+  - Etapa final: `gcr.io/distroless/static:nonroot` (trae certificados CA y zona horaria). `COPY --from=build --chown=65532:65532 /data-skel /data` para que un volumen con nombre herede el dueño del usuario sin privilegios. `ENV CUSTOS_DATA_DIR=/data HOST_ROOT=/host/root HOST_PROC=/host/proc`, `VOLUME /data`, `EXPOSE 8420` y `ENTRYPOINT ["/custos"]`.
   - `.dockerignore`: `.git`, `node_modules`, `web/dist`, `bin`, `data`, `inspiracion`, `docs`.
-- [ ] **Step 3: Escribir `compose.yaml`.** Servicio `vigia` con `network_mode: host`, `restart: unless-stopped`, volumen `vigia-data:/data`, y montajes de solo lectura `/proc:/host/proc:ro` y `/:/host/root:ro`. No se monta `docker.sock` ni `/sys` todavía: llegan con los hitos 2 y 3, y el socket necesitará `group_add`.
-- [ ] **Step 4: Verificar el binario local.** `make lint && make test && make build`, luego `VIGIA_DATA_DIR=./data ./bin/vigia` y abrir `http://localhost:8420`. Esperado:
+- [ ] **Step 3: Escribir `compose.yaml`.** Servicio `custos` con `network_mode: host`, `restart: unless-stopped`, volumen `custos-data:/data`, y montajes de solo lectura `/proc:/host/proc:ro` y `/:/host/root:ro`. No se monta `docker.sock` ni `/sys` todavía: llegan con los hitos 2 y 3, y el socket necesitará `group_add`.
+- [ ] **Step 4: Verificar el binario local.** `make lint && make test && make build`, luego `CUSTOS_DATA_DIR=./data ./bin/custos` y abrir `http://localhost:8420`. Esperado:
   - Se ve la pantalla "Crea tu cuenta de administrador".
   - Al crear la cuenta se entra al panel con la barra lateral del mockup, con tu `hostname` real en el bloque Host.
   - "Cerrar sesión" lleva al login, y entrar con las mismas credenciales funciona.
@@ -490,7 +490,7 @@ Textos:
   - `curl -si localhost:8420/api/nada` da 404 en JSON.
   - `ls -ld data` muestra `drwx------`.
 - [ ] **Step 5: Verificar el modo desarrollo.** `make dev` y abrir `http://localhost:5173`. Los `POST` a `/api/auth/*` no deben dar 403.
-- [ ] **Step 6: Verificar Docker.** `make docker && docker image ls vigia:dev` (esperado: menos de 40 MB). Luego `docker run --rm -d --name vigia-t -p 8420:8420 -v vigia-t-data:/data vigia:dev`, comprobar `curl -s localhost:8420/api/auth/state` y `docker stats --no-stream vigia-t` (RSS bien por debajo de 50 MB), y limpiar con `docker rm -f vigia-t && docker volume rm vigia-t-data`. Después `docker compose up -d` en un servidor Linux (no en macOS) y comprobar que el bloque Host muestra el nombre y el uptime reales del servidor.
+- [ ] **Step 6: Verificar Docker.** `make docker && docker image ls custos:dev` (esperado: menos de 40 MB). Luego `docker run --rm -d --name custos-t -p 8420:8420 -v custos-t-data:/data custos:dev`, comprobar `curl -s localhost:8420/api/auth/state` y `docker stats --no-stream custos-t` (RSS bien por debajo de 50 MB), y limpiar con `docker rm -f custos-t && docker volume rm custos-t-data`. Después `docker compose up -d` en un servidor Linux (no en macOS) y comprobar que el bloque Host muestra el nombre y el uptime reales del servidor.
 - [ ] **Step 7: Actualizar `CLAUDE.md`.** Quitar el aviso "None of these exist yet", dejar solo los comandos que se comprobaron en los pasos 4 a 6 y cambiar el estado del proyecto a "hito 1 completo".
 - [ ] **Step 8: Commit.** `git add -A && git commit -m "feat: Makefile, Dockerfile y compose; verificación del hito 1"`.
 
@@ -498,11 +498,11 @@ Textos:
 
 ## Decisiones de este plan (para que las revises)
 
-1. **Módulo `vigia`** en `go.mod`. Cambiarlo a la ruta real del repositorio en GitHub es un `find`/`sed` que se hace en el hito 7.
+1. **Módulo `custos`** en `go.mod`. Cambiarlo a la ruta real del repositorio en GitHub es un `find`/`sed` que se hace en el hito 7.
 2. **Puerto 8420** por defecto. El puerto público de la página de estado se añade en el hito 6, no antes.
 3. **argon2id con los mínimos de OWASP** (19 MiB) para no romper el presupuesto de 50 MB de RSS en la Pi.
 4. **`SetMaxOpenConns(1)`** en SQLite por ahora; se revisa en el hito 3.
 5. **Fuentes locales** (`@fontsource`) en vez de Google Fonts, que usa el mockup. Es un panel de homelab y no debe llamar a servicios externos.
 6. **Rutas del panel:** `/`, `/monitores`, `/metricas`, `/logs`, `/alertas` y `/estado`.
 7. **Espacio de no separación (U+00A0)** antes de las unidades, para que `99,41 %` no se parta en dos líneas.
-8. **Riesgo aceptado:** hasta que se cree el administrador, quien llegue primero al puerto puede crearlo. Se mitiga con `VIGIA_ADMIN_PASSWORD`, que crea el usuario `admin` al arrancar, y con que el panel es para LAN o VPN. Conviene dejarlo escrito en el README del hito 7.
+8. **Riesgo aceptado:** hasta que se cree el administrador, quien llegue primero al puerto puede crearlo. Se mitiga con `CUSTOS_ADMIN_PASSWORD`, que crea el usuario `admin` al arrancar, y con que el panel es para LAN o VPN. Conviene dejarlo escrito en el README del hito 7.

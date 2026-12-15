@@ -1,4 +1,4 @@
-// Package store guarda el estado de Vigía en SQLite (modo WAL, sin CGO).
+// Package store guarda el estado de Custos en SQLite (modo WAL, sin CGO).
 package store
 
 import (
@@ -32,7 +32,7 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		}
 	}
 
-	db, err := sql.Open("sqlite", dsn(filepath.Join(dir, "vigia.db")))
+	db, err := sql.Open("sqlite", dsn(filepath.Join(dir, "custos.db")))
 	if err != nil {
 		return nil, fmt.Errorf("abrir la base de datos en %s: %w", dir, err)
 	}

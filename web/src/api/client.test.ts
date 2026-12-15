@@ -51,7 +51,7 @@ describe('api', () => {
 
     const err = (await api('/api/host').catch((e: unknown) => e)) as ApiError
     expect(err.status).toBe(502)
-    expect(err.message).toBe('No se pudo conectar con Vigía')
+    expect(err.message).toBe('No se pudo conectar con Custos')
   })
 
   it('traduce un fallo de red a ApiError con estado 0', async () => {
@@ -60,6 +60,6 @@ describe('api', () => {
     const err = (await api('/api/host').catch((e: unknown) => e)) as ApiError
     expect(err).toBeInstanceOf(ApiError)
     expect(err.status).toBe(0)
-    expect(err.message).toBe('No se pudo conectar con Vigía')
+    expect(err.message).toBe('No se pudo conectar con Custos')
   })
 })

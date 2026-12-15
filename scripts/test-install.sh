@@ -9,12 +9,12 @@ set -u
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 TMP_BASE=${TMPDIR:-/tmp}
-TMP_ROOT=$(mktemp -d "${TMP_BASE%/}/vigia-install-test.XXXXXX")  # sin "//": el instalador normaliza las rutas
+TMP_ROOT=$(mktemp -d "${TMP_BASE%/}/custos-install-test.XXXXXX")  # sin "//": el instalador normaliza las rutas
 TEST_FAILS="$TMP_ROOT/fails"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 # Que nada del entorno de quien ejecuta las pruebas se cuele en el instalador.
-unset VIGIA_ADMIN_PASSWORD VIGIA_RELEASE_URL VIGIA_IMAGE VIGIA_HEALTH_TRIES XDG_CONFIG_HOME INSTALL_ROOT
+unset CUSTOS_ADMIN_PASSWORD CUSTOS_RELEASE_URL CUSTOS_IMAGE CUSTOS_HEALTH_TRIES XDG_CONFIG_HOME INSTALL_ROOT
 
 # ---------------------------------------------------------------------------------------------
 # Arnés
@@ -87,7 +87,7 @@ EOF
 case "$*" in
   "-u") echo "${STUB_UID:-0}" ;;
   "-un") echo tester ;;
-  "-u vigia") if [ "${STUB_USER_EXISTS:-0}" = 1 ]; then echo 998; exit 0; fi; exit 1 ;;
+  "-u custos") if [ "${STUB_USER_EXISTS:-0}" = 1 ]; then echo 998; exit 0; fi; exit 1 ;;
   *) exit 0 ;;
 esac
 EOF
@@ -159,7 +159,7 @@ EOF
 sb_systemd() { mkdir -p "$SB/root/run/systemd/system"; }
 sb_no_systemd() { rm -rf "$SB/root/run"; }
 sb_remove() { rm -f "$SB/bin/$1"; }
-sb_repo() { mkdir -p "$SB/work/cmd/vigia"; : > "$SB/work/go.mod"; : > "$SB/work/Dockerfile"; }
+sb_repo() { mkdir -p "$SB/work/cmd/custos"; : > "$SB/work/go.mod"; : > "$SB/work/Dockerfile"; }
 sb_outside_repo() { rm -rf "$SB/work/cmd" "$SB/work/go.mod" "$SB/work/Dockerfile"; }
 
 # Binario con la cabecera ELF de Linux para la arquitectura dada (amd64 o arm64).
@@ -188,7 +188,7 @@ feed() { # feed "texto con \n"  → lo que el instalador lee como respuestas
 run_install() {
   (
     cd "$SB/home" || exit 1
-    export CALLS INSTALL_ROOT="$SB/root" HOME="$SB/home" VIGIA_HEALTH_TRIES=2
+    export CALLS INSTALL_ROOT="$SB/root" HOME="$SB/home" CUSTOS_HEALTH_TRIES=2
     PATH="$SB/bin" "$BASH" "$SB/work/install.sh" "$@" < "${STDIN_FILE:-/dev/null}" > "$OUT" 2>&1
   )
   RC=$?
@@ -216,21 +216,21 @@ assert_calls_re() { grep -qE -- "$1" "$CALLS" || fail "no se llamó a (regex): $
 assert_same_file() { cmp -s "$1" "$2" || fail "$2 no es igual a $1"; }
 count_in_out() { grep -cF -- "$1" "$OUT"; }
 
-# Una versión publicada falsa: DIR/vigia_linux_ARQ.tar.gz y DIR/SHA256SUMS. El binario original queda
-# en DIR.stage/vigia para comparar.
+# Una versión publicada falsa: DIR/custos_linux_ARQ.tar.gz y DIR/SHA256SUMS. El binario original queda
+# en DIR.stage/custos para comparar.
 make_release() { # make_release DIR ARQ
   local dir=$1 arch=$2
   mkdir -p "$dir" "$dir.stage"
-  make_elf "$arch" "$dir.stage/vigia"
-  tar -czf "$dir/vigia_linux_$arch.tar.gz" -C "$dir.stage" vigia
+  make_elf "$arch" "$dir.stage/custos"
+  tar -czf "$dir/custos_linux_$arch.tar.gz" -C "$dir.stage" custos
   (
     cd "$dir" || exit 1
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum "vigia_linux_$arch.tar.gz"; else shasum -a 256 "vigia_linux_$arch.tar.gz"; fi > SHA256SUMS
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "custos_linux_$arch.tar.gz"; else shasum -a 256 "custos_linux_$arch.tar.gz"; fi > SHA256SUMS
   )
 }
 
-ENV_ROOT() { echo "$SB/root/etc/vigia/vigia.env"; }
-ENV_USER() { echo "$SB/home/.config/vigia/vigia.env"; }
+ENV_ROOT() { echo "$SB/root/etc/custos/custos.env"; }
+ENV_USER() { echo "$SB/home/.config/custos/custos.env"; }
 
 # Contraseña generada que el instalador muestra en el resumen ("  Contraseña:  XXXX ...").
 generated_password() { sed -n 's/^ *Contraseña: *\([A-Za-z0-9]*\).*/\1/p' "$OUT" | head -n 1; }
@@ -258,7 +258,7 @@ t_darwin_is_rejected() {
   export STUB_OS=Darwin
   run_install --mode docker --yes
   assert_fails
-  assert_out "Vigía se instala en Linux"
+  assert_out "Custos se instala en Linux"
   assert_out "Darwin"
   assert_not_calls "docker"
 }
@@ -308,7 +308,7 @@ t_yes_without_mode_fails() {
 
 t_menu_shows_detected_versions() {
   run_install
-  assert_out "¿Cómo quieres instalar Vigía?"
+  assert_out "¿Cómo quieres instalar Custos?"
   assert_out "Docker"
   assert_out "28.2.2"
   assert_out "Podman"
@@ -345,21 +345,21 @@ t_port_outside_range_or_not_a_number_is_rejected() {
 }
 
 t_port_equals_form_works() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode=docker --yes --port=9123
   assert_rc 0
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=9123"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9123"
 }
 
 # ---------------------------------------------------------------------------------------------
 # Grupo B: contraseña, archivo de entorno, flujo de Docker, --dry-run
 # ---------------------------------------------------------------------------------------------
 t_docker_install_runs_the_expected_commands() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode docker --yes --port 9000
   assert_rc 0
-  assert_calls "docker build -t vigia:local $SB/work"
-  assert_calls "docker run -d --name vigia --restart unless-stopped --network host --security-opt label=disable --env-file $(ENV_ROOT) -v vigia-data:/data -v /proc:/host/proc:ro -v /:/host/root:ro vigia:local"
+  assert_calls "docker build -t custos:local $SB/work"
+  assert_calls "docker run -d --name custos --restart unless-stopped --network host --security-opt label=disable --env-file $(ENV_ROOT) -v custos-data:/data -v /proc:/host/proc:ro -v /:/host/root:ro custos:local"
   assert_not_calls ":z"
 }
 
@@ -380,21 +380,21 @@ t_docker_missing_with_flag_fails() {
 }
 
 t_env_file_is_private_and_has_the_port() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode docker --yes --port 9000
   assert_file "$(ENV_ROOT)"
   assert_perms "$(ENV_ROOT)" "-rw-------"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=9000"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9000"
 }
 
 t_default_port_is_8420() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode docker --yes
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=8420"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=8420"
 }
 
 t_password_too_short_is_rejected() {
-  export VIGIA_ADMIN_PASSWORD='corta'
+  export CUSTOS_ADMIN_PASSWORD='corta'
   run_install --mode docker --yes
   assert_fails
   assert_out "al menos 8 caracteres"
@@ -404,7 +404,7 @@ t_password_too_short_is_rejected() {
 t_password_with_unsafe_characters_is_rejected() {
   local p
   for p in 'con espacio 1234' 'dolar$12345678' 'comilla"12345678' "simple'12345678" 'barra\12345678' 'almohadilla#12345678' 'tilde`12345678'; do
-    export VIGIA_ADMIN_PASSWORD="$p"
+    export CUSTOS_ADMIN_PASSWORD="$p"
     run_install --mode docker --yes
     assert_fails
     assert_out "solo puede llevar"
@@ -434,7 +434,7 @@ t_password_from_file_goes_to_the_env_file_until_first_start() {
   printf 'Fichero-Pass9\n' > "$SB/pw.txt"
   export STUB_HEALTH_RC=7
   run_install --mode docker --yes --admin-password-file "$SB/pw.txt"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_ADMIN_PASSWORD=Fichero-Pass9"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD=Fichero-Pass9"
 }
 
 t_password_file_missing_fails() {
@@ -444,26 +444,26 @@ t_password_file_missing_fails() {
 }
 
 t_password_line_is_removed_once_the_admin_exists() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode docker --yes
   assert_rc 0
-  assert_file_lacks "$(ENV_ROOT)" "VIGIA_ADMIN_PASSWORD"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=8420"
+  assert_file_lacks "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=8420"
   assert_out "Se quitó la contraseña inicial"
 }
 
-t_password_line_stays_when_vigia_does_not_answer() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9' STUB_HEALTH_RC=7
+t_password_line_stays_when_custos_does_not_answer() {
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9' STUB_HEALTH_RC=7
   run_install --mode docker --yes
   assert_fails
-  assert_out "Vigía no respondió"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_ADMIN_PASSWORD=Una-clave-9"
+  assert_out "Custos no respondió"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD=Una-clave-9"
 }
 
 t_password_line_stays_when_setup_is_still_required() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9' STUB_HEALTH_BODY='{"setup_required":true,"authenticated":false}'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9' STUB_HEALTH_BODY='{"setup_required":true,"authenticated":false}'
   run_install --mode docker --yes
-  assert_file_has "$(ENV_ROOT)" "VIGIA_ADMIN_PASSWORD=Una-clave-9"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD=Una-clave-9"
 }
 
 t_interactive_flow_asks_mode_port_and_password() {
@@ -471,8 +471,8 @@ t_interactive_flow_asks_mode_port_and_password() {
   feed '1\n9100\nAbcdefgh1\nAbcdefgh1\n'
   run_install
   assert_calls "docker run"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=9100"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_ADMIN_PASSWORD=Abcdefgh1"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9100"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD=Abcdefgh1"
   assert_out "Puerto del panel [8420]"
 }
 
@@ -480,7 +480,7 @@ t_interactive_empty_port_uses_the_default() {
   export STUB_HEALTH_RC=7
   feed '1\n\nAbcdefgh1\nAbcdefgh1\n'
   run_install
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=8420"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=8420"
 }
 
 t_interactive_invalid_port_asks_again() {
@@ -488,7 +488,7 @@ t_interactive_invalid_port_asks_again() {
   feed '1\n99\n9100\nAbcdefgh1\nAbcdefgh1\n'
   run_install
   assert_out "Puerto no válido"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=9100"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9100"
 }
 
 t_interactive_password_mismatch_asks_again() {
@@ -496,7 +496,7 @@ t_interactive_password_mismatch_asks_again() {
   feed '1\n\nAbcdefgh1\nOtraClave99\nZyxwvuts2\nZyxwvuts2\n'
   run_install
   assert_out "Las contraseñas no coinciden"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_ADMIN_PASSWORD=Zyxwvuts2"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD=Zyxwvuts2"
 }
 
 t_interactive_short_password_asks_again() {
@@ -504,7 +504,7 @@ t_interactive_short_password_asks_again() {
   feed '1\n\ncorta\nZyxwvuts2\nZyxwvuts2\n'
   run_install
   assert_out "al menos 8 caracteres"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_ADMIN_PASSWORD=Zyxwvuts2"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD=Zyxwvuts2"
 }
 
 t_interactive_empty_password_generates_one() {
@@ -517,22 +517,22 @@ t_interactive_empty_password_generates_one() {
 }
 
 t_busy_port_only_warns() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9' STUB_PORT_BUSY=9000
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9' STUB_PORT_BUSY=9000
   run_install --mode docker --yes --port 9000
   assert_rc 0
   assert_out "parece ocupado"
 }
 
 t_summary_has_url_and_next_steps() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode docker --yes --port 9000
   assert_out "http://192.168.1.50:9000"
-  assert_out "docker logs -f vigia"
+  assert_out "docker logs -f custos"
   assert_out "./install.sh --uninstall"
 }
 
 t_dry_run_executes_nothing() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --dry-run --mode docker --yes
   assert_rc 0
   assert_not_calls "docker run"
@@ -548,45 +548,45 @@ t_dry_run_executes_nothing() {
 # Grupo C: reinstalar es actualizar; no mezclar modos
 # ---------------------------------------------------------------------------------------------
 t_reinstall_keeps_config_and_asks_nothing() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode docker --yes --port 9000
   assert_rc 0
-  unset VIGIA_ADMIN_PASSWORD
+  unset CUSTOS_ADMIN_PASSWORD
   : > "$CALLS"
   export STUB_DOCKER_HAS=0
   run_install --mode docker --yes
   assert_rc 0
   assert_out "Se encontró una instalación anterior"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=9000"
-  assert_file_lacks "$(ENV_ROOT)" "VIGIA_ADMIN_PASSWORD"
-  assert_calls "docker rm -f vigia"
-  assert_calls "docker run -d --name vigia"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9000"
+  assert_file_lacks "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD"
+  assert_calls "docker rm -f custos"
+  assert_calls "docker run -d --name custos"
   [ -z "$(generated_password)" ] || fail "en una reinstalación no debe generar otra contraseña"
 }
 
 t_reinstall_with_new_port_updates_only_the_port() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode docker --yes --port 9000
-  unset VIGIA_ADMIN_PASSWORD
+  unset CUSTOS_ADMIN_PASSWORD
   run_install --mode docker --yes --port 9100
   assert_rc 0
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=9100"
-  assert_file_lacks "$(ENV_ROOT)" "VIGIA_PORT=9000"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9100"
+  assert_file_lacks "$(ENV_ROOT)" "CUSTOS_PORT=9000"
   assert_perms "$(ENV_ROOT)" "-rw-------"
 }
 
 t_first_install_does_not_remove_anything() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode docker --yes
   assert_not_calls "docker rm"
 }
 
 t_conflict_direct_install_blocks_docker() {
   mkdir -p "$SB/root/etc/systemd/system"
-  : > "$SB/root/etc/systemd/system/vigia.service"
+  : > "$SB/root/etc/systemd/system/custos.service"
   run_install --mode docker --yes
   assert_fails
-  assert_out "Ya hay una instalación de Vigía en modo direct"
+  assert_out "Ya hay una instalación de Custos en modo direct"
   assert_out "./install.sh --uninstall"
   assert_not_calls "docker build"
   assert_not_calls "docker run"
@@ -596,16 +596,16 @@ t_conflict_docker_container_blocks_podman() {
   export STUB_DOCKER_HAS=0
   run_install --mode podman --yes
   assert_fails
-  assert_out "Ya hay una instalación de Vigía en modo docker"
+  assert_out "Ya hay una instalación de Custos en modo docker"
   assert_not_calls "podman build"
 }
 
 t_conflict_quadlet_blocks_docker() {
   mkdir -p "$SB/root/etc/containers/systemd"
-  : > "$SB/root/etc/containers/systemd/vigia.container"
+  : > "$SB/root/etc/containers/systemd/custos.container"
   run_install --mode docker --yes
   assert_fails
-  assert_out "Ya hay una instalación de Vigía en modo podman"
+  assert_out "Ya hay una instalación de Custos en modo podman"
   assert_not_calls "docker run"
 }
 
@@ -614,43 +614,43 @@ t_conflict_is_detected_before_asking_questions() {
   feed '2\n'
   run_install
   assert_fails
-  assert_out "Ya hay una instalación de Vigía en modo docker"
+  assert_out "Ya hay una instalación de Custos en modo docker"
   assert_not_out "Puerto del panel"
 }
 
 # ---------------------------------------------------------------------------------------------
 # Grupo D: Podman con Quadlet
 # ---------------------------------------------------------------------------------------------
-QUADLET_ROOT() { echo "$SB/root/etc/containers/systemd/vigia.container"; }
-QUADLET_USER() { echo "$SB/home/.config/containers/systemd/vigia.container"; }
+QUADLET_ROOT() { echo "$SB/root/etc/containers/systemd/custos.container"; }
+QUADLET_USER() { echo "$SB/home/.config/containers/systemd/custos.container"; }
 
 t_podman_root_installs_a_system_quadlet() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode podman --yes --port 9000
   assert_rc 0
-  assert_calls "podman build -t localhost/vigia:local $SB/work"
+  assert_calls "podman build -t localhost/custos:local $SB/work"
   local q; q=$(QUADLET_ROOT)
   assert_file "$q"
-  assert_file_has "$q" "Image=localhost/vigia:local"
-  assert_file_has "$q" "ContainerName=vigia"
+  assert_file_has "$q" "Image=localhost/custos:local"
+  assert_file_has "$q" "ContainerName=custos"
   assert_file_has "$q" "Network=host"
   assert_file_has "$q" "SecurityLabelDisable=true"
-  assert_file_has "$q" "EnvironmentFile=/etc/vigia/vigia.env"
-  assert_file_has "$q" "Volume=vigia-data:/data"
+  assert_file_has "$q" "EnvironmentFile=/etc/custos/custos.env"
+  assert_file_has "$q" "Volume=custos-data:/data"
   assert_file_has "$q" "Volume=/proc:/host/proc:ro"
   assert_file_has "$q" "Volume=/:/host/root:ro"
   assert_file_has "$q" "Restart=always"
   assert_file_has "$q" "WantedBy=multi-user.target"
   assert_file_lacks "$q" ":z"
   assert_calls "systemctl daemon-reload"
-  assert_calls "systemctl restart vigia.service"
+  assert_calls "systemctl restart custos.service"
   assert_not_calls "loginctl"
   assert_perms "$(ENV_ROOT)" "-rw-------"
-  assert_out "journalctl -u vigia -f"
+  assert_out "journalctl -u custos -f"
 }
 
 t_podman_rootless_uses_the_user_quadlet_and_linger() {
-  export STUB_UID=1000 VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export STUB_UID=1000 CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode podman --yes
   assert_rc 0
   local q; q=$(QUADLET_USER)
@@ -660,9 +660,9 @@ t_podman_rootless_uses_the_user_quadlet_and_linger() {
   assert_perms "$(ENV_USER)" "-rw-------"
   assert_calls "loginctl enable-linger tester"
   assert_calls "systemctl --user daemon-reload"
-  assert_calls "systemctl --user restart vigia.service"
+  assert_calls "systemctl --user restart custos.service"
   assert_no_file "$(QUADLET_ROOT)"
-  assert_out "journalctl --user -u vigia -f"
+  assert_out "journalctl --user -u custos -f"
 }
 
 t_podman_older_than_4_4_is_rejected() {
@@ -675,7 +675,7 @@ t_podman_older_than_4_4_is_rejected() {
 }
 
 t_podman_4_4_and_newer_are_accepted() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   local v
   for v in 4.4.0 4.9.3 5.0.0-dev 5.2.1 10.0.0; do
     export STUB_PODMAN_VERSION=$v
@@ -707,35 +707,35 @@ t_podman_from_the_menu() {
 }
 
 t_podman_with_image_pulls_instead_of_building() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
-  run_install --mode podman --yes --image ghcr.io/ejemplo/vigia:1
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  run_install --mode podman --yes --image ghcr.io/ejemplo/custos:1
   assert_rc 0
-  assert_calls "podman pull ghcr.io/ejemplo/vigia:1"
+  assert_calls "podman pull ghcr.io/ejemplo/custos:1"
   assert_not_calls "podman build"
-  assert_file_has "$(QUADLET_ROOT)" "Image=ghcr.io/ejemplo/vigia:1"
+  assert_file_has "$(QUADLET_ROOT)" "Image=ghcr.io/ejemplo/custos:1"
 }
 
 t_podman_dry_run_writes_nothing() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --dry-run --mode podman --yes
   assert_rc 0
   assert_no_file "$(QUADLET_ROOT)"
   assert_no_file "$(ENV_ROOT)"
   assert_not_calls "podman build"
   assert_not_calls "systemctl restart"
-  assert_out "Image=localhost/vigia:local"
+  assert_out "Image=localhost/custos:local"
 }
 
 # ---------------------------------------------------------------------------------------------
 # Grupo E: directo en el servidor (systemd)
 # ---------------------------------------------------------------------------------------------
-UNIT_FILE() { echo "$SB/root/etc/systemd/system/vigia.service"; }
-BIN_DEST() { echo "$SB/root/usr/local/bin/vigia"; }
-DATA_DIR() { echo "$SB/root/var/lib/vigia"; }
+UNIT_FILE() { echo "$SB/root/etc/systemd/system/custos.service"; }
+BIN_DEST() { echo "$SB/root/usr/local/bin/custos"; }
+DATA_DIR() { echo "$SB/root/var/lib/custos"; }
 
 t_direct_requires_root() {
   export STUB_UID=1000
-  make_elf amd64 "$SB/work/bin/vigia"
+  make_elf amd64 "$SB/work/bin/custos"
   run_install --mode direct --yes
   assert_fails
   assert_out "El modo directo necesita permisos de administrador"
@@ -745,39 +745,39 @@ t_direct_requires_root() {
 }
 
 t_direct_installs_binary_user_data_and_service() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
-  make_elf amd64 "$SB/work/bin/vigia"
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  make_elf amd64 "$SB/work/bin/custos"
   run_install --mode direct --yes --port 9000
   assert_rc 0
-  assert_calls_re 'useradd --system --no-create-home --home-dir /var/lib/vigia --shell [^ ]+ vigia$'
-  assert_calls "chown vigia:vigia $(DATA_DIR)"
-  assert_calls "chown vigia:vigia $(ENV_ROOT)"
-  assert_same_file "$SB/work/bin/vigia" "$(BIN_DEST)"
+  assert_calls_re 'useradd --system --no-create-home --home-dir /var/lib/custos --shell [^ ]+ custos$'
+  assert_calls "chown custos:custos $(DATA_DIR)"
+  assert_calls "chown custos:custos $(ENV_ROOT)"
+  assert_same_file "$SB/work/bin/custos" "$(BIN_DEST)"
   assert_perms "$(BIN_DEST)" "-rwxr-xr-x"
   assert_perms "$(DATA_DIR)" "drwx------"
   assert_perms "$(ENV_ROOT)" "-rw-------"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=9000"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9000"
   local u; u=$(UNIT_FILE)
   assert_perms "$u" "-rw-r--r--"
-  assert_file_has "$u" "User=vigia"
-  assert_file_has "$u" "Group=vigia"
-  assert_file_has "$u" "EnvironmentFile=/etc/vigia/vigia.env"
-  assert_file_has "$u" "Environment=VIGIA_DATA_DIR=/var/lib/vigia"
-  assert_file_has "$u" "ExecStart=/usr/local/bin/vigia"
+  assert_file_has "$u" "User=custos"
+  assert_file_has "$u" "Group=custos"
+  assert_file_has "$u" "EnvironmentFile=/etc/custos/custos.env"
+  assert_file_has "$u" "Environment=CUSTOS_DATA_DIR=/var/lib/custos"
+  assert_file_has "$u" "ExecStart=/usr/local/bin/custos"
   assert_file_has "$u" "Restart=on-failure"
   assert_file_has "$u" "NoNewPrivileges=true"
   assert_file_has "$u" "ProtectSystem=strict"
-  assert_file_has "$u" "ReadWritePaths=/var/lib/vigia"
+  assert_file_has "$u" "ReadWritePaths=/var/lib/custos"
   assert_file_has "$u" "WantedBy=multi-user.target"
   assert_calls "systemctl daemon-reload"
-  assert_calls "systemctl enable vigia.service"
-  assert_calls "systemctl restart vigia.service"
-  assert_out "journalctl -u vigia -f"
+  assert_calls "systemctl enable custos.service"
+  assert_calls "systemctl restart custos.service"
+  assert_out "journalctl -u custos -f"
 }
 
 t_direct_does_not_recreate_an_existing_user() {
-  export STUB_USER_EXISTS=1 VIGIA_ADMIN_PASSWORD='Una-clave-9'
-  make_elf amd64 "$SB/work/bin/vigia"
+  export STUB_USER_EXISTS=1 CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  make_elf amd64 "$SB/work/bin/custos"
   run_install --mode direct --yes
   assert_rc 0
   assert_not_calls "useradd"
@@ -785,31 +785,31 @@ t_direct_does_not_recreate_an_existing_user() {
 
 t_direct_from_the_menu() {
   export STUB_HEALTH_RC=7
-  make_elf amd64 "$SB/work/bin/vigia"
+  make_elf amd64 "$SB/work/bin/custos"
   feed '3\n\n\n'
   run_install
   assert_file "$(UNIT_FILE)"
 }
 
 t_direct_reinstall_replaces_the_binary_and_keeps_the_config() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
-  make_elf amd64 "$SB/work/bin/vigia"
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  make_elf amd64 "$SB/work/bin/custos"
   run_install --mode direct --yes --port 9000
-  unset VIGIA_ADMIN_PASSWORD
-  printf 'version-nueva' >> "$SB/work/bin/vigia"
+  unset CUSTOS_ADMIN_PASSWORD
+  printf 'version-nueva' >> "$SB/work/bin/custos"
   : > "$CALLS"
   run_install --mode direct --yes
   assert_rc 0
   assert_out "Se encontró una instalación anterior"
-  assert_same_file "$SB/work/bin/vigia" "$(BIN_DEST)"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_PORT=9000"
-  assert_calls "systemctl restart vigia.service"
+  assert_same_file "$SB/work/bin/custos" "$(BIN_DEST)"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9000"
+  assert_calls "systemctl restart custos.service"
 }
 
 t_direct_without_systemd_installs_the_binary_and_explains_how_to_start() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   sb_no_systemd
-  make_elf amd64 "$SB/work/bin/vigia"
+  make_elf amd64 "$SB/work/bin/custos"
   run_install --mode direct --yes
   assert_rc 0
   assert_file "$(BIN_DEST)"
@@ -817,13 +817,13 @@ t_direct_without_systemd_installs_the_binary_and_explains_how_to_start() {
   assert_not_calls "systemctl"
   assert_not_calls "curl"
   assert_out "no usa systemd"
-  assert_out "sudo -u vigia sh -c"
-  assert_file_has "$(ENV_ROOT)" "VIGIA_ADMIN_PASSWORD=Una-clave-9"
+  assert_out "sudo -u custos sh -c"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD=Una-clave-9"
 }
 
 t_direct_dry_run_writes_nothing() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
-  make_elf amd64 "$SB/work/bin/vigia"
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  make_elf amd64 "$SB/work/bin/custos"
   run_install --dry-run --mode direct --yes
   assert_rc 0
   assert_no_file "$(BIN_DEST)"
@@ -832,19 +832,19 @@ t_direct_dry_run_writes_nothing() {
   assert_no_file "$(DATA_DIR)"
   assert_not_calls "useradd"
   assert_not_calls "systemctl enable"
-  assert_out "ExecStart=/usr/local/bin/vigia"
+  assert_out "ExecStart=/usr/local/bin/custos"
 }
 
 t_direct_builds_with_make_when_the_tools_exist() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
-  make_macho "$SB/work/bin/vigia"        # un bin/vigia viejo, compilado en macOS
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  make_macho "$SB/work/bin/custos"        # un bin/custos viejo, compilado en macOS
   local t
   for t in go node pnpm; do printf '#!/bin/sh\nexit 0\n' | stub "$t"; done
   stub make <<'EOF'
 #!/bin/sh
 echo "make $*" >> "$CALLS"
 mkdir -p "$2/bin"
-printf '\177ELF\002\001\001\000\000\000\000\000\000\000\000\000\002\000\076\000cuerpo-recien-compilado' > "$2/bin/vigia"
+printf '\177ELF\002\001\001\000\000\000\000\000\000\000\000\000\002\000\076\000cuerpo-recien-compilado' > "$2/bin/custos"
 EOF
   run_install --mode direct --yes
   assert_rc 0
@@ -853,26 +853,26 @@ EOF
 }
 
 t_direct_rejects_a_macos_binary() {
-  make_macho "$SB/work/bin/vigia"
+  make_macho "$SB/work/bin/custos"
   run_install --mode direct --yes
   assert_fails
-  assert_out "bin/vigia no es un ejecutable de Linux amd64"
+  assert_out "bin/custos no es un ejecutable de Linux amd64"
   assert_not_calls "useradd"
   assert_no_file "$(BIN_DEST)"
   assert_no_file "$(ENV_ROOT)"
 }
 
 t_direct_rejects_an_elf_for_another_architecture() {
-  make_elf arm64 "$SB/work/bin/vigia"
+  make_elf arm64 "$SB/work/bin/custos"
   run_install --mode direct --yes
   assert_fails
-  assert_out "bin/vigia no es un ejecutable de Linux amd64"
+  assert_out "bin/custos no es un ejecutable de Linux amd64"
   assert_no_file "$(BIN_DEST)"
 }
 
 t_direct_accepts_an_arm64_binary_on_arm64() {
-  export STUB_ARCH=aarch64 VIGIA_ADMIN_PASSWORD='Una-clave-9'
-  make_elf arm64 "$SB/work/bin/vigia"
+  export STUB_ARCH=aarch64 CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  make_elf arm64 "$SB/work/bin/custos"
   run_install --mode direct --yes
   assert_rc 0
   assert_file "$(BIN_DEST)"
@@ -894,10 +894,10 @@ t_direct_with_some_tools_lists_only_the_missing_ones() {
 
 t_conflict_docker_container_blocks_direct() {
   export STUB_DOCKER_HAS=0
-  make_elf amd64 "$SB/work/bin/vigia"
+  make_elf amd64 "$SB/work/bin/custos"
   run_install --mode direct --yes
   assert_fails
-  assert_out "Ya hay una instalación de Vigía en modo docker"
+  assert_out "Ya hay una instalación de Custos en modo docker"
   assert_not_calls "useradd"
 }
 
@@ -910,53 +910,53 @@ t_outside_repo_without_source_fails_for_every_mode() {
   for m in docker podman direct; do
     run_install --mode "$m" --yes
     assert_fails
-    assert_out "Vigía todavía no tiene versiones publicadas"
+    assert_out "Custos todavía no tiene versiones publicadas"
   done
   assert_not_calls "docker run"
   assert_not_calls "useradd"
 }
 
 t_outside_repo_direct_downloads_verifies_and_installs() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   sb_outside_repo
   make_release "$SB/rel" amd64
   run_install --mode direct --yes --release-url "file://$SB/rel"
   assert_rc 0
-  assert_same_file "$SB/rel.stage/vigia" "$(BIN_DEST)"
+  assert_same_file "$SB/rel.stage/custos" "$(BIN_DEST)"
   assert_perms "$(BIN_DEST)" "-rwxr-xr-x"
 }
 
 t_release_url_can_come_from_the_environment() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9' VIGIA_RELEASE_URL="file://$SB/rel/"
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9' CUSTOS_RELEASE_URL="file://$SB/rel/"
   sb_outside_repo
   make_release "$SB/rel" amd64
   run_install --mode direct --yes
   assert_rc 0
-  assert_same_file "$SB/rel.stage/vigia" "$(BIN_DEST)"
+  assert_same_file "$SB/rel.stage/custos" "$(BIN_DEST)"
 }
 
 t_release_uses_the_arm64_asset_on_arm64() {
-  export STUB_ARCH=aarch64 VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export STUB_ARCH=aarch64 CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   sb_outside_repo
   make_release "$SB/rel" arm64
   run_install --mode direct --yes --release-url "file://$SB/rel"
   assert_rc 0
-  assert_same_file "$SB/rel.stage/vigia" "$(BIN_DEST)"
+  assert_same_file "$SB/rel.stage/custos" "$(BIN_DEST)"
 }
 
 t_release_wins_over_the_repo_when_asked() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
-  make_elf amd64 "$SB/work/bin/vigia"
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  make_elf amd64 "$SB/work/bin/custos"
   make_release "$SB/rel" amd64
   run_install --mode direct --yes --release-url "file://$SB/rel"
   assert_rc 0
-  assert_same_file "$SB/rel.stage/vigia" "$(BIN_DEST)"
+  assert_same_file "$SB/rel.stage/custos" "$(BIN_DEST)"
 }
 
 t_tampered_download_aborts_before_changing_anything() {
   sb_outside_repo
   make_release "$SB/rel" amd64
-  printf 'MANIPULADO' >> "$SB/rel/vigia_linux_amd64.tar.gz"
+  printf 'MANIPULADO' >> "$SB/rel/custos_linux_amd64.tar.gz"
   run_install --mode direct --yes --release-url "file://$SB/rel"
   assert_fails
   assert_out "no coincide la suma SHA-256"
@@ -973,7 +973,7 @@ t_release_missing_from_the_sums_file_aborts() {
   printf 'abc123  otro_archivo.tar.gz\n' > "$SB/rel/SHA256SUMS"
   run_install --mode direct --yes --release-url "file://$SB/rel"
   assert_fails
-  assert_out "SHA256SUMS no incluye vigia_linux_amd64.tar.gz"
+  assert_out "SHA256SUMS no incluye custos_linux_amd64.tar.gz"
   assert_no_file "$(BIN_DEST)"
 }
 
@@ -989,9 +989,9 @@ t_unreachable_release_aborts() {
 t_release_with_a_non_linux_binary_aborts() {
   sb_outside_repo
   mkdir -p "$SB/rel" "$SB/rel.stage"
-  make_macho "$SB/rel.stage/vigia"
-  tar -czf "$SB/rel/vigia_linux_amd64.tar.gz" -C "$SB/rel.stage" vigia
-  ( cd "$SB/rel" && { sha256sum vigia_linux_amd64.tar.gz 2>/dev/null || shasum -a 256 vigia_linux_amd64.tar.gz; } > SHA256SUMS )
+  make_macho "$SB/rel.stage/custos"
+  tar -czf "$SB/rel/custos_linux_amd64.tar.gz" -C "$SB/rel.stage" custos
+  ( cd "$SB/rel" && { sha256sum custos_linux_amd64.tar.gz 2>/dev/null || shasum -a 256 custos_linux_amd64.tar.gz; } > SHA256SUMS )
   run_install --mode direct --yes --release-url "file://$SB/rel"
   assert_fails
   assert_out "no es un ejecutable de Linux amd64"
@@ -999,30 +999,30 @@ t_release_with_a_non_linux_binary_aborts() {
 }
 
 t_outside_repo_container_pulls_the_image() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   sb_outside_repo
-  run_install --mode docker --yes --image ghcr.io/ejemplo/vigia:1
+  run_install --mode docker --yes --image ghcr.io/ejemplo/custos:1
   assert_rc 0
-  assert_calls "docker pull ghcr.io/ejemplo/vigia:1"
+  assert_calls "docker pull ghcr.io/ejemplo/custos:1"
   assert_not_calls "docker build"
-  assert_calls_re 'docker run .* ghcr\.io/ejemplo/vigia:1$'
+  assert_calls_re 'docker run .* ghcr\.io/ejemplo/custos:1$'
 }
 
 # ---------------------------------------------------------------------------------------------
 # Grupo G: desinstalar
 # ---------------------------------------------------------------------------------------------
 install_direct_fixture() { # deja una instalación directa lista para desinstalar
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
-  make_elf amd64 "$SB/work/bin/vigia"
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  make_elf amd64 "$SB/work/bin/custos"
   run_install --mode direct --yes
-  unset VIGIA_ADMIN_PASSWORD
+  unset CUSTOS_ADMIN_PASSWORD
   : > "$CALLS"
 }
 
 t_uninstall_with_nothing_installed_says_so() {
   run_install --uninstall
   assert_rc 0
-  assert_out "No se encontró ninguna instalación de Vigía"
+  assert_out "No se encontró ninguna instalación de Custos"
 }
 
 t_uninstall_direct_keeps_the_data() {
@@ -1033,7 +1033,7 @@ t_uninstall_direct_keeps_the_data() {
   assert_no_file "$(BIN_DEST)"
   assert_dir "$(DATA_DIR)"
   assert_file "$(ENV_ROOT)"
-  assert_calls "systemctl disable --now vigia.service"
+  assert_calls "systemctl disable --now custos.service"
   assert_calls "systemctl daemon-reload"
   assert_not_calls "userdel"
   assert_out "--uninstall --purge"
@@ -1057,7 +1057,7 @@ t_purge_direct_with_yes_removes_data_config_and_user() {
   assert_no_file "$(UNIT_FILE)"
   assert_no_file "$(DATA_DIR)"
   assert_no_file "$(ENV_ROOT)"
-  assert_calls "userdel vigia"
+  assert_calls "userdel custos"
 }
 
 t_purge_does_not_call_userdel_when_the_user_is_already_gone() {
@@ -1104,54 +1104,54 @@ t_uninstall_docker_keeps_the_volume() {
   export STUB_DOCKER_HAS=0
   run_install --uninstall
   assert_rc 0
-  assert_calls "docker rm -f vigia"
+  assert_calls "docker rm -f custos"
   assert_not_calls "docker volume rm"
 }
 
 t_purge_docker_removes_the_volume_and_the_config() {
   export STUB_DOCKER_HAS=0
-  mkdir -p "$SB/root/etc/vigia"
-  printf 'VIGIA_PORT=8420\n' > "$(ENV_ROOT)"
+  mkdir -p "$SB/root/etc/custos"
+  printf 'CUSTOS_PORT=8420\n' > "$(ENV_ROOT)"
   run_install --uninstall --purge --yes
   assert_rc 0
-  assert_calls "docker rm -f vigia"
-  assert_calls "docker volume rm vigia-data"
+  assert_calls "docker rm -f custos"
+  assert_calls "docker volume rm custos-data"
   assert_no_file "$(ENV_ROOT)"
 }
 
 t_uninstall_podman_removes_the_unit_and_keeps_the_volume() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode podman --yes
-  unset VIGIA_ADMIN_PASSWORD
+  unset CUSTOS_ADMIN_PASSWORD
   : > "$CALLS"
   run_install --uninstall
   assert_rc 0
   assert_no_file "$(QUADLET_ROOT)"
-  assert_calls "systemctl stop vigia.service"
+  assert_calls "systemctl stop custos.service"
   assert_calls "systemctl daemon-reload"
-  assert_calls "podman rm -f vigia"
+  assert_calls "podman rm -f custos"
   assert_not_calls "podman volume rm"
 }
 
 t_purge_podman_removes_the_volume() {
-  export VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode podman --yes
-  unset VIGIA_ADMIN_PASSWORD
+  unset CUSTOS_ADMIN_PASSWORD
   run_install --uninstall --purge --yes
   assert_rc 0
-  assert_calls "podman volume rm vigia-data"
+  assert_calls "podman volume rm custos-data"
   assert_no_file "$(ENV_ROOT)"
 }
 
 t_uninstall_rootless_podman_uses_the_user_manager() {
-  export STUB_UID=1000 VIGIA_ADMIN_PASSWORD='Una-clave-9'
+  export STUB_UID=1000 CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode podman --yes
-  unset VIGIA_ADMIN_PASSWORD
+  unset CUSTOS_ADMIN_PASSWORD
   : > "$CALLS"
   run_install --uninstall
   assert_rc 0
   assert_no_file "$(QUADLET_USER)"
-  assert_calls "systemctl --user stop vigia.service"
+  assert_calls "systemctl --user stop custos.service"
 }
 
 t_uninstall_dry_run_removes_nothing() {
