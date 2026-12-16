@@ -31,7 +31,7 @@ export type HostSeries = {
 }
 
 export type HostMetrics = {
-  info: { cpu_model: string; threads: number; mem_total: number; interval_s: number }
+  info: { cpu_model: string; threads: number; mem_total: number; interval_s: number; net_iface: string }
   current: HostCurrent | null
   stats: { cpu_avg_24h: number | null; temp_max_24h: number | null }
   series: HostSeries
@@ -55,7 +55,14 @@ export type ContainersResponse = { docker_error?: string; containers: ContainerM
 
 export type Series = { step_s: number; t: number[]; v: number[] }
 
-export type ContainerHistory = { mem: Series; cpu: Series; mem_limit: number }
+export type ContainerHistory = {
+  mem: Series
+  cpu: Series
+  mem_limit: number
+  restarts_7d: number
+  /** Segundos Unix del último reinicio de los 7 días, o null. */
+  last_restart: number | null
+}
 
 export type Disk = { mount: string; device: string; used: number; total: number }
 

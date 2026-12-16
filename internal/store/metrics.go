@@ -212,13 +212,14 @@ type ContainerPoint struct {
 	CPU      float64
 	Mem      int64
 	MemLimit int64
+	Restarts int
 }
 
 // ContainerSeries devuelve la serie de un contenedor para un rango, en orden cronológico.
 func (s *Store) ContainerSeries(ctx context.Context, hostID, name string, r Range, now time.Time) ([]ContainerPoint, error) {
 	res, span := r.resolution()
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT ts, cpu, mem, mem_limit FROM container_metrics
+		`SELECT ts, cpu, mem, mem_limit, restarts FROM container_metrics
 		 WHERE host_id = ? AND name = ? AND res = ? AND ts >= ? ORDER BY ts`, hostID, name, res, now.Add(-span).Unix())
 	if err != nil {
 		return nil, err
@@ -227,7 +228,7 @@ func (s *Store) ContainerSeries(ctx context.Context, hostID, name string, r Rang
 	out := []ContainerPoint{}
 	for rows.Next() {
 		var p ContainerPoint
-		if err := rows.Scan(&p.T, &p.CPU, &p.Mem, &p.MemLimit); err != nil {
+		if err := rows.Scan(&p.T, &p.CPU, &p.Mem, &p.MemLimit, &p.Restarts); err != nil {
 			return nil, err
 		}
 		out = append(out, p)

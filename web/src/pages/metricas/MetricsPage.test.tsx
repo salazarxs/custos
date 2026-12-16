@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { containerMetric, hostMetrics } from '../../test/fixtures'
 import { stubApi } from '../../test/fetchStub'
@@ -42,6 +43,8 @@ const history = (limit: number) => ({
   mem: { step_s: 900, t: [1, 2], v: [1, 2] },
   cpu: { step_s: 60, t: [1, 2], v: [3, 5.5] },
   mem_limit: limit,
+  restarts_7d: 0,
+  last_restart: null as number | null,
 })
 
 function api(extra: Record<string, unknown> = {}) {
@@ -65,7 +68,9 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MetricsPage />
+      <MemoryRouter>
+        <MetricsPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -85,6 +90,7 @@ describe('MetricsPage', () => {
     expect(screen.getByText(`54${NBSP}°C`)).toBeInTheDocument()
     expect(screen.getByText(`máx. 24 h 71${NBSP}°C`)).toBeInTheDocument()
     expect(screen.getByText(`4,2${NBSP}MB/s`)).toBeInTheDocument()
+    expect(screen.getByText('Red eno1')).toBeInTheDocument()
   })
 
   it('sin sensor de temperatura muestra un guion y lo dice', async () => {
@@ -188,7 +194,23 @@ describe('MetricsPage', () => {
       renderPage()
       await screen.findByRole('table')
       await userEvent.click(screen.getByRole('button', { name: /vaultwarden/ }))
-      expect(await screen.findByText('5 reinicios en 10 min')).toBeInTheDocument()
+      expect(await screen.findByRole('link', { name: 'ver logs' })).toHaveAttribute('href', '/logs')
+      expect(screen.getByText('5 reinicios en 10 min', { exact: false, selector: 'span' })).toBeInTheDocument()
+    })
+
+    it('avisa de una posible fuga de memoria', async () => {
+      const mem = { step_s: 900, t: [0, 7 * 86_400], v: [2.4 * GB, 3.1 * GB] }
+      api({ 'GET /api/metrics/containers/minecraft': { ...history(4 * GB), mem } })
+      renderPage()
+      expect(await screen.findByText(`memoria +717${NBSP}MB en 7 d sin reinicios · posible fuga`)).toBeInTheDocument()
+    })
+
+    it('cuenta los reinicios antiguos en vez de avisar de fuga', async () => {
+      const mem = { step_s: 900, t: [0, 7 * 86_400], v: [2.4 * GB, 3.1 * GB] }
+      const last_restart = Math.floor(Date.now() / 1000) - 6 * 86_400 - 60
+      api({ 'GET /api/metrics/containers/minecraft': { ...history(4 * GB), mem, restarts_7d: 1, last_restart } })
+      renderPage()
+      expect(await screen.findByText(`1 reinicio hace${NBSP}6${NBSP}d`)).toBeInTheDocument()
     })
 
     it('sin acceso a Docker muestra el motivo en lugar de la tabla', async () => {
@@ -210,8 +232,8 @@ describe('MetricsPage', () => {
       api()
       renderPage()
       expect(await screen.findByText(`71${NBSP}%`)).toBeInTheDocument()
-      expect(screen.getByText(`712${NBSP}GB de 1000${NBSP}GB · aviso desde 70${NBSP}%`)).toBeInTheDocument()
-      expect(screen.getByText(`1,9${NBSP}TB de 4${NBSP}TB`)).toBeInTheDocument()
+      expect(screen.getByText(`712 de 1000${NBSP}GB · aviso desde 70${NBSP}%`)).toBeInTheDocument()
+      expect(screen.getByText(`1,9 de 4${NBSP}TB`)).toBeInTheDocument()
       // jsdom no resuelve var(): se comprueba el estilo escrito.
       expect(screen.getByText(`90${NBSP}%`).getAttribute('style')).toContain('var(--down-log)')
       expect(screen.getByText(`71${NBSP}%`).getAttribute('style')).toContain('var(--warn)')

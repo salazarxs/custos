@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { useHost } from '../../api/host'
 import {
@@ -6,6 +7,7 @@ import {
   useContainerMetrics,
   useDisks,
   useHostMetrics,
+  type ContainerHistory,
   type ContainerMetric,
   type Disk,
   type HostMetrics,
@@ -15,10 +17,12 @@ import { MetricChart } from '../../components/MetricChart'
 import type { ChartSeries } from '../../lib/chartData'
 import {
   formatBytes,
+  formatBytesPair,
   formatNumber,
   formatPercent,
   formatRate,
   formatRatePair,
+  formatRelative,
   formatTemp,
 } from '../../lib/format'
 import shared from '../monitores/shared.module.css'
@@ -48,6 +52,10 @@ const FILL = 'rgba(122, 184, 255, 0.08)'
 // Umbrales de disco del spec: aviso desde 70 %, crítico desde 85 %.
 const DISK_WARN = 70
 const DISK_CRIT = 85
+
+// shortcut: umbrales de aviso fijos; leerlos de las reglas de alerta en el hito 5.
+const CPU_WARN = 85
+const MEM_WARN = 0.9
 
 // Los reinicios recientes de la tabla cubren esta ventana (la del servidor, restartWindow).
 const RESTART_WINDOW_MIN = 10
@@ -121,9 +129,9 @@ function HostCard({ range, data, loading, error }: { range: RangeId; data?: Host
     const line = (label: string, values: number[], color: string, fill?: string): ChartSeries => ({ label, values, color, fill })
     switch (tab) {
       case 'cpu':
-        return { series: [line('CPU', series.cpu, ACCENT, FILL)], format: (v: number) => formatPercent(v, 0), yMax: 100 }
+        return { series: [line('CPU', series.cpu, ACCENT, FILL)], format: (v: number) => formatPercent(v, 0), yMax: 100, limit: CPU_WARN, limitLabel: `aviso ${formatPercent(CPU_WARN, 0)} sostenido 5 min` }
       case 'mem':
-        return { series: [line('Memoria', series.mem, ACCENT, FILL)], format: formatBytes, yMax: memTotal }
+        return { series: [line('Memoria', series.mem, ACCENT, FILL)], format: formatBytes, yMax: memTotal, limit: memTotal && memTotal * MEM_WARN, limitLabel: `aviso ${formatPercent(MEM_WARN * 100, 0)}` }
       case 'net':
         return { series: [line('Entrada', series.net_rx, ACCENT), line('Salida', series.net_tx, SECONDARY)], format: formatRate, yMax: undefined }
       case 'disk':
@@ -176,7 +184,7 @@ function HostCard({ range, data, loading, error }: { range: RangeId; data?: Host
               sub={tempMax != null ? `máx. 24 h ${formatTemp(tempMax)}` : 'sin sensor de temperatura'}
             />
             <Stat
-              label="Red"
+              label={data.info.net_iface ? `Red ${data.info.net_iface}` : 'Red'}
               value={cur ? formatRate(cur.net_rx) : '—'}
               sub={cur ? `entrada · salida ${formatRate(cur.net_tx)}` : ' '}
             />
@@ -189,6 +197,8 @@ function HostCard({ range, data, loading, error }: { range: RangeId; data?: Host
               series={chart.series}
               format={chart.format}
               yMax={chart.yMax}
+              limit={chart.limit}
+              limitLabel={chart.limitLabel}
               label={`${TABS.find((t) => t.id === tab)!.label} de ${phrase}`}
             />
           ) : (
@@ -325,18 +335,47 @@ function ContainerRow({ c, selected, onPick }: { c: ContainerMetric; selected: b
   )
 }
 
-function historyNote(c: ContainerMetric): { text: string; warn: boolean } {
+const LEAK_MIN_SPAN = 2 * 86_400
+const LEAK_MIN_BYTES = 50 * 1024 ** 2
+
+/** Posible fuga: sin reinicios y la memoria sube al menos un 20 % y 50 MB entre el principio y el final. */
+export function memoryLeak({ mem, restarts_7d }: ContainerHistory): { grown: number; days: number } | null {
+  const span = mem.t.length > 0 ? mem.t[mem.t.length - 1] - mem.t[0] : 0
+  if (restarts_7d > 0 || span < LEAK_MIN_SPAN) return null
+  // Promedio del primer y del último 10 %, para que un pico suelto no cuente.
+  const n = Math.max(1, Math.floor(mem.v.length / 10))
+  const avg = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
+  const first = avg(mem.v.slice(0, n))
+  const grown = avg(mem.v.slice(-n)) - first
+  if (grown < LEAK_MIN_BYTES || grown < first * 0.2) return null
+  return { grown, days: Math.floor(span / 86_400) }
+}
+
+function restartsText(n: number): string {
+  return `${n} ${n === 1 ? 'reinicio' : 'reinicios'}`
+}
+
+function historyNote(c: ContainerMetric, history?: ContainerHistory): { text: string; warn: boolean; logs?: boolean } {
   if (c.restarts_recent > 0) {
-    return { text: `${c.restarts_recent} ${c.restarts_recent === 1 ? 'reinicio' : 'reinicios'} en ${RESTART_WINDOW_MIN} min`, warn: true }
+    return { text: `${restartsText(c.restarts_recent)} en ${RESTART_WINDOW_MIN} min`, warn: true, logs: true }
   }
   if (c.state !== 'running') return { text: stateOf(c.state).label, warn: false }
+  const leak = history && memoryLeak(history)
+  if (leak) {
+    return { text: `memoria +${formatBytes(leak.grown)} en ${leak.days} d sin reinicios · posible fuga`, warn: true }
+  }
   if (c.mem_limit === 0) return { text: 'sin límite de memoria configurado', warn: true }
+  if (!history) return { text: '', warn: false }
+  if (history.last_restart !== null) {
+    const when = formatRelative(new Date(history.last_restart * 1000).toISOString())
+    return { text: `${restartsText(history.restarts_7d)} ${when}`, warn: false }
+  }
   return { text: 'estable', warn: false }
 }
 
 function History({ c }: { c: ContainerMetric }) {
   const { data, isPending, isError } = useContainerHistory(c.name)
-  const note = historyNote(c)
+  const note = historyNote(c, data)
   const memSeries = useMemo<ChartSeries[]>(
     () => (data ? [{ label: 'Memoria', values: data.mem.v, color: ACCENT, fill: FILL }] : []),
     [data],
@@ -355,6 +394,12 @@ function History({ c }: { c: ContainerMetric }) {
         </h3>
         <span className={`${styles.note} mono`} style={{ color: note.warn ? 'var(--warn)' : 'var(--text-muted)' }}>
           {note.text}
+          {note.logs && (
+            <>
+              {' · '}
+              <Link to="/logs">ver logs</Link>
+            </>
+          )}
         </span>
       </div>
 
@@ -365,7 +410,7 @@ function History({ c }: { c: ContainerMetric }) {
           <div className={styles.miniChart}>
             <div className={styles.miniHead}>
               <span>Memoria · 7 d</span>
-              <span className="mono">{data.mem_limit > 0 ? `límite ${formatBytes(data.mem_limit)}` : 'sin límite'}</span>
+              <span className="mono">{data.mem_limit > 0 ? `límite ${formatBytes(data.mem_limit)}` : 'límite sin configurar'}</span>
             </div>
             <MetricChart
               t={data.mem.t}
@@ -434,7 +479,7 @@ function DiskRow({ d }: { d: Disk }) {
         <div className={styles.fill} style={{ width: `${Math.min(100, pct)}%`, background: color ?? 'var(--text-2)' }} />
       </div>
       <span className={`${styles.diskMeta} mono`}>
-        {formatBytes(d.used)} de {formatBytes(d.total)}
+        {formatBytesPair(d.used, d.total)}
         {warn ? ` · aviso desde ${formatPercent(DISK_WARN, 0)}` : ''}
       </span>
     </div>

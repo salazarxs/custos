@@ -216,6 +216,7 @@ type Info struct {
 	CPUModel string `json:"cpu_model"`
 	Threads  int    `json:"threads"`
 	MemTotal int64  `json:"mem_total"`
+	NetIface string `json:"net_iface"` // interfaz de la ruta por defecto; vacía si no se sabe
 }
 
 var modelNoise = regexp.MustCompile(`\(R\)|\(TM\)|\bCPU\b|\bProcessor\b|@ .*$|\b\d+-Core\b|with .*$|^(AMD|Intel) `)
@@ -259,5 +260,20 @@ func readInfo(proc string) Info {
 	if total, _, err := readMeminfo(filepath.Join(proc, "meminfo")); err == nil {
 		info.MemTotal = total
 	}
+	info.NetIface = defaultIface(filepath.Join(proc, "net", "route"))
 	return info
+}
+
+// defaultIface devuelve la interfaz de la primera ruta IPv4 por defecto de /proc/net/route.
+func defaultIface(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(line); len(f) > 1 && f[1] == "00000000" {
+			return f[0]
+		}
+	}
+	return ""
 }

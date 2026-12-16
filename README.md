@@ -165,7 +165,7 @@ journalctl --user -u custos -f        # Podman sin root
 sudo ./update.sh                     # modo directo, o Podman como root
 ```
 
-Baja el código nuevo (`git pull`), recompila y reinicia Custos en el mismo modo con el que lo instalaste. No pregunta nada: conserva puerto, contraseña y datos.
+Baja el código nuevo (`git pull`), recompila y reinicia Custos en el mismo modo con el que lo instalaste. No pregunta nada: conserva puerto, contraseña y datos. Un panel que ya esté abierto se recarga solo: enseguida si la pestaña está en segundo plano, o al cambiar de sección.
 
 **Copia de seguridad.** Detén Custos y copia su carpeta de datos:
 

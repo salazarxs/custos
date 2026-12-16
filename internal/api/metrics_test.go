@@ -188,6 +188,25 @@ func TestContainerHistory(t *testing.T) {
 	}
 }
 
+func TestContainerHistoryCountsRestarts(t *testing.T) {
+	m := newMetEnv(t, nil)
+	now := time.Now().Truncate(15 * time.Minute)
+	for i, r := range []int{4, 5, 7, 0, 0} { // la bajada a 0 es un contenedor recreado
+		at := now.Add(time.Duration(i-10) * 15 * time.Minute)
+		m.store.InsertMetrics(t.Context(), metrics.LocalHost, at, metrics.HostSample{TempC: math.NaN()},
+			[]metrics.ContainerSample{{Name: "web", Restarts: r}})
+		if err := m.store.RollupMetrics(t.Context(), at.Add(16*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, body := m.get("/api/metrics/containers/web")
+	v := decode(t, body)
+	want := float64(now.Add(-8 * 15 * time.Minute).Unix())
+	if v["restarts_7d"].(float64) != 3 || v["last_restart"] != want {
+		t.Errorf("restarts_7d = %v, last_restart = %v, quería 3 y %v", v["restarts_7d"], v["last_restart"], want)
+	}
+}
+
 func TestDisks(t *testing.T) {
 	m := newMetEnv(t, []metrics.Disk{{Mount: "/", Device: "nvme0n1p2", Used: 712, Total: 1000}})
 	_, body := m.get("/api/metrics/disks")

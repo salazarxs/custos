@@ -67,6 +67,7 @@ type hostMetricsView struct {
 		Threads  int    `json:"threads"`
 		MemTotal int64  `json:"mem_total"`
 		Interval int    `json:"interval_s"`
+		NetIface string `json:"net_iface"`
 	} `json:"info"`
 	Current *currentView `json:"current"`
 	Stats   struct {
@@ -96,6 +97,7 @@ func (s *server) hostMetrics(w http.ResponseWriter, r *http.Request) {
 
 	var v hostMetricsView
 	v.Info.CPUModel, v.Info.Threads, v.Info.MemTotal, v.Info.Interval = s.Hardware.CPUModel, s.Hardware.Threads, s.Hardware.MemTotal, int(metrics.Interval/time.Second)
+	v.Info.NetIface = s.Hardware.NetIface
 	v.Stats.CPUAvg24h, v.Stats.TempMax24h = stats.CPUAvg24h, stats.TempMax24h
 	if snap := s.Sampler.Latest(); !snap.At.IsZero() {
 		h := snap.Host
@@ -171,6 +173,9 @@ type containerHistoryView struct {
 	Mem      seriesView `json:"mem"` // 7 d, en bytes
 	CPU      seriesView `json:"cpu"` // 24 h, % del servidor
 	MemLimit int64      `json:"mem_limit"`
+	// Reinicios vistos en los 7 d y el momento (segundos Unix) del último.
+	Restarts7d  int    `json:"restarts_7d"`
+	LastRestart *int64 `json:"last_restart"`
 }
 
 func (s *server) containerHistory(w http.ResponseWriter, r *http.Request) {
@@ -198,7 +203,12 @@ func (s *server) containerHistory(w http.ResponseWriter, r *http.Request) {
 		Mem: seriesView{StepS: store.Range7d.Step(), T: []int64{}, V: []float64{}},
 		CPU: seriesView{StepS: store.Range24h.Step(), T: []int64{}, V: []float64{}},
 	}
-	for _, p := range mem {
+	for i, p := range mem {
+		// Solo subidas: el contador vuelve a cero cuando se recrea el contenedor.
+		if i > 0 && p.Restarts > mem[i-1].Restarts {
+			v.Restarts7d += p.Restarts - mem[i-1].Restarts
+			v.LastRestart = &mem[i].T
+		}
 		v.Mem.T, v.Mem.V, v.MemLimit = append(v.Mem.T, p.T), append(v.Mem.V, float64(p.Mem)), p.MemLimit
 	}
 	for _, p := range cpu {

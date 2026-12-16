@@ -37,6 +37,8 @@ Needs Go 1.27, Node 22 and pnpm 11. The Makefile works with GNU Make 3.81 (the m
 
 Installer: `./install.sh` asks for Docker, Podman (Quadlet, needs Podman >= 4.4) or direct (systemd service, root), plus port and admin password. `./update.sh` (`git pull --ff-only` + `install.sh --update`, which detects the mode itself and never asks) updates an existing install. Flags: `--update`, `--mode`, `--port`, `--admin-password-file`, `--yes`, `--dry-run`, `--uninstall [--purge]`, `--release-url`, `--image`. Inside the repo it builds locally; elsewhere it needs `--release-url` or `--image` (no published releases exist yet, no default URL). `scripts/test-install.sh` (`make test-install`) runs it against fake commands in a temp dir, so it is Linux-only code tested on macOS with bash 3.2: the real installs on Linux (all three modes, SELinux, rootless Podman, reboot) are **not verified yet**. The generated admin password is shown once and the `CUSTOS_ADMIN_PASSWORD` line is removed from the env file after the first successful start.
 
+An open panel reloads itself after an update (`web/src/lib/useReloadOnUpdate.ts`: polls `/` and compares the hashed entry script).
+
 First start: with no admin the UI shows the setup screen. `CUSTOS_ADMIN_PASSWORD` creates the user `admin` instead (ignored once any user exists). Other env vars: `DOCKER_HOST` (`unix://` only, default `/var/run/docker.sock`), `CUSTOS_PORT` (8420), `CUSTOS_DATA_DIR`, `CUSTOS_TRUST_PROXY` (`1` or `true`), `HOST_ROOT`, `HOST_PROC`. `CUSTOS_TRUST_PROXY` assumes exactly one trusted proxy in front: the login rate limit keys on the last `X-Forwarded-For` entry (the one the proxy appends), because the first one is client-controlled.
 
 Gotchas:

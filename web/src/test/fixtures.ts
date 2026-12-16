@@ -33,7 +33,7 @@ export function monitor(over: Partial<Monitor> = {}): Monitor {
 export function hostMetrics(over: Partial<HostMetrics> = {}): HostMetrics {
   const t = [1_800_000_000, 1_800_000_010, 1_800_000_020]
   return {
-    info: { cpu_model: 'Ryzen 5 5600G', threads: 12, mem_total: 16 * 1024 ** 3, interval_s: 10 },
+    info: { cpu_model: 'Ryzen 5 5600G', threads: 12, mem_total: 16 * 1024 ** 3, interval_s: 10, net_iface: 'eno1' },
     current: {
       at: '2026-12-15T10:00:00Z',
       cpu: 23,

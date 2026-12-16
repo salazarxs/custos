@@ -123,6 +123,11 @@ func TestHostSample(t *testing.T) {
 	if h.MemTotal != 16_000_000*1024 || h.MemUsed != 10_000_000*1024 {
 		t.Errorf("mem = %d / %d", h.MemUsed, h.MemTotal)
 	}
+	route := filepath.Join(t.TempDir(), "route")
+	os.WriteFile(route, []byte("Iface\tDestination\tGateway\ndocker0\t000011AC\t00000000\neno1\t00000000\t0101A8C0\n"), 0o644)
+	if got := defaultIface(route); got != "eno1" {
+		t.Errorf("interfaz = %q, quería eno1", got)
+	}
 	info := l.Info()
 	if info.CPUModel != "Ryzen 5 5600G" || info.Threads != 2 {
 		t.Errorf("info = %+v", info)

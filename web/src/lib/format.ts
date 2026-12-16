@@ -93,6 +93,15 @@ export function formatRatePair(a: number, b: number): string {
   return `${formatNumber(a / div, decimals)} / ${formatNumber(b / div, decimals)}${NBSP}${unit}`
 }
 
+/** Usado y total con una sola unidad, la del total: "712 de 1000 GB". */
+export function formatBytesPair(used: number, total: number): string {
+  const [div, unit] =
+    total >= KIB ** 4 ? [KIB ** 4, 'TB'] : total >= KIB ** 3 ? [KIB ** 3, 'GB'] : [KIB ** 2, 'MB']
+  const decimals = unit === 'MB' ? 0 : 1
+  // es-ES no agrupa los miles de cuatro cifras: 1000 queda "1000", como en el mockup.
+  return `${formatNumber(used / div, decimals)} de ${formatNumber(total / div, decimals)}${NBSP}${unit}`
+}
+
 /** 54.4 → "54 °C". */
 export function formatTemp(celsius: number): string {
   return `${Math.round(celsius)}${NBSP}°C`

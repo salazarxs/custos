@@ -575,13 +575,28 @@ download_release() {
   elf_matches "$BIN_SRC" "$ARCH" || die "El binario descargado no es un ejecutable de Linux $ARCH."
 }
 
+# Con sudo se compila como el dueño del clon, igual que git en update.sh.
+build_binary() {
+  if ! is_root || [ -z "${SUDO_USER:-}" ]; then
+    run make -C "$SCRIPT_DIR" build
+    return
+  fi
+  local d
+  # Las versiones anteriores compilaban como root: sin devolver esos archivos, make fallaría.
+  for d in bin web/dist web/node_modules internal/webui/dist; do
+    if [ -e "$SCRIPT_DIR/$d" ]; then run chown -R "$SUDO_USER:" "$SCRIPT_DIR/$d"; fi
+  done
+  # sudo cambia el PATH: se conserva el que ya encontró go, node y pnpm.
+  run sudo -H -u "$SUDO_USER" env "PATH=$PATH" make -C "$SCRIPT_DIR" build
+}
+
 # Dentro del repositorio: compila si hay herramientas (para no instalar un bin/custos viejo) y, si no,
 # usa bin/custos solo cuando es un ejecutable de esta arquitectura.
 local_binary() {
   local missing="" t
   BIN_SRC=$SCRIPT_DIR/bin/custos
   if have go && have node && have pnpm && have make; then
-    run make -C "$SCRIPT_DIR" build
+    build_binary
     [ "$DRY_RUN" = 0 ] || return 0
   else
     for t in go node pnpm make; do have "$t" || missing="$missing $t"; done
@@ -787,8 +802,13 @@ print_summary() {
       warn "La contraseña inicial sigue en $ENV_FILE_REAL y se aplicará en el próximo arranque correcto."
     fi
   elif [ "$MANUAL_START" = 1 ]; then
-    say "Custos está instalado, pero este servidor no usa systemd y no se ha arrancado."
-    say "Arráncalo como el usuario $SERVICE_USER, leyendo su configuración:"
+    if [ "$UPDATE" = 1 ]; then
+      say "Se instaló la versión nueva, pero este servidor no usa systemd: si Custos está corriendo, sigue con la anterior."
+      say "Detén ese proceso y vuelve a arrancarlo como el usuario $SERVICE_USER, leyendo su configuración:"
+    else
+      say "Custos está instalado, pero este servidor no usa systemd y no se ha arrancado."
+      say "Arráncalo como el usuario $SERVICE_USER, leyendo su configuración:"
+    fi
     say "  sudo -u $SERVICE_USER sh -c 'set -a; . $ENV_FILE_REAL; set +a; CUSTOS_DATA_DIR=$DATA_DIR exec $BIN_PATH'"
     if [ -n "$(env_get CUSTOS_ADMIN_PASSWORD)" ]; then
       say "La contraseña inicial queda en $ENV_FILE_REAL hasta el primer arranque; bórrala de ahí cuando ya puedas entrar."

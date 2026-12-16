@@ -21,6 +21,8 @@ type Props = {
   yMax?: number
   /** Línea punteada de aviso, por ejemplo el límite de memoria de un contenedor. */
   limit?: number
+  /** Texto sobre la línea de aviso. */
+  limitLabel?: string
   height?: number
   /** Con false no hay leyenda ni cursor (gráficos pequeños). */
   interactive?: boolean
@@ -97,6 +99,14 @@ function options(p: Props, width: number): uPlot.Options {
           ctx.moveTo(left, y)
           ctx.lineTo(left + width, y)
           ctx.stroke()
+          if (p.limitLabel) {
+            // El canvas trabaja en píxeles del dispositivo.
+            ctx.font = `${11 * uPlot.pxRatio}px "IBM Plex Mono", monospace`
+            ctx.fillStyle = WARN
+            ctx.textAlign = 'right'
+            ctx.textBaseline = 'bottom'
+            ctx.fillText(p.limitLabel, left + width, y - 4 * uPlot.pxRatio)
+          }
           ctx.restore()
         },
       ],
@@ -113,7 +123,7 @@ export function MetricChart(props: Props) {
   const lastData = useRef<{ t: number[]; values: number[][] } | null>(null)
 
   // El gráfico se recrea solo si cambia su estructura; los datos nuevos entran con setData.
-  const structure = JSON.stringify([props.series.map((s) => [s.label, s.color, s.fill]), props.step, props.yMax, props.limit, props.height, props.interactive])
+  const structure = JSON.stringify([props.series.map((s) => [s.label, s.color, s.fill]), props.step, props.yMax, props.limit, props.limitLabel, props.height, props.interactive])
   useEffect(() => {
     const el = host.current
     if (!el) return

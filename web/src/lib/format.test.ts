@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   daysUntil,
   formatBytes,
+  formatBytesPair,
   formatEventTime,
   formatMs,
   formatNumber,
@@ -166,5 +167,13 @@ describe('formatRatePair', () => {
 describe('formatTemp', () => {
   it('redondea y lleva °C', () => {
     expect(formatTemp(54.4)).toBe(`54${NBSP}°C`)
+  })
+})
+
+describe('formatBytesPair', () => {
+  it('usa la unidad del total para los dos', () => {
+    expect(formatBytesPair(712 * 1024 ** 3, 1000 * 1024 ** 3)).toBe('712 de 1000\u00a0GB')
+    expect(formatBytesPair(31 * 1024 ** 2, 512 * 1024 ** 2)).toBe('31 de 512\u00a0MB')
+    expect(formatBytesPair(1.9 * 1024 ** 4, 4 * 1024 ** 4)).toBe('1,9 de 4\u00a0TB')
   })
 })

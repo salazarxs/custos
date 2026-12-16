@@ -918,6 +918,18 @@ t_direct_without_systemd_installs_the_binary_and_explains_how_to_start() {
   assert_file_has "$(ENV_ROOT)" "CUSTOS_ADMIN_PASSWORD=Una-clave-9"
 }
 
+t_update_direct_without_systemd_says_to_restart() {
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  sb_no_systemd
+  make_elf amd64 "$SB/work/bin/custos"
+  run_install --mode direct --yes
+  unset CUSTOS_ADMIN_PASSWORD
+  run_install --update
+  assert_rc 0
+  assert_out "si Custos está corriendo, sigue con la anterior"
+  assert_out "sudo -u custos sh -c"
+}
+
 t_direct_dry_run_writes_nothing() {
   export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   make_elf amd64 "$SB/work/bin/custos"
@@ -947,6 +959,22 @@ EOF
   assert_rc 0
   assert_calls "make -C $SB/work build"
   assert_file_has "$(BIN_DEST)" "cuerpo-recien-compilado"
+}
+
+t_direct_with_sudo_builds_as_the_clone_owner() {
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9' SUDO_USER=tester
+  make_elf amd64 "$SB/work/bin/custos"
+  local t
+  for t in go node pnpm make; do printf '#!/bin/sh\nexit 0\n' | stub "$t"; done
+  stub sudo <<'EOF'
+#!/bin/sh
+echo "sudo $*" >> "$CALLS"
+EOF
+  run_install --mode direct --yes
+  unset SUDO_USER
+  assert_rc 0
+  assert_calls "chown -R tester: $SB/work/bin"
+  assert_calls "sudo -H -u tester env PATH=$SB/bin make -C $SB/work build"
 }
 
 t_direct_rejects_a_macos_binary() {
