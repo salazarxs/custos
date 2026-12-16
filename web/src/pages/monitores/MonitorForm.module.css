@@ -202,3 +202,13 @@
   line-height: 20px;
   color: var(--text-muted);
 }
+
+.url {
+  display: flex;
+  gap: 8px;
+}
+
+.url .scheme {
+  flex: 0 0 auto;
+  width: auto;
+}

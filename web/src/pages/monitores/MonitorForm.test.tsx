@@ -174,11 +174,37 @@ describe('MonitorForm · nuevo', () => {
     const cert = screen.getByRole('checkbox', { name: /Avisar si el certificado vence/ })
     const selfSigned = screen.getByRole('checkbox', { name: /autofirmados/ })
 
+    expect(cert).toBeEnabled()
+    await user.selectOptions(screen.getByLabelText('Protocolo'), 'http://')
     expect(cert).toBeDisabled()
     expect(selfSigned).toBeDisabled()
-    await user.type(screen.getByLabelText('URL'), 'https://a.lan')
+    await user.selectOptions(screen.getByLabelText('Protocolo'), 'https://')
     expect(cert).toBeEnabled()
     expect(selfSigned).toBeEnabled()
+  })
+
+  it('antepone el protocolo elegido y no lo duplica al pegar una URL completa', async () => {
+    const { calls } = stubApi({ 'POST /api/monitors': created })
+    renderForm('/monitores/nuevo')
+    const user = userEvent.setup()
+    const url = screen.getByLabelText('URL')
+
+    await user.click(url)
+    await user.paste('HTTP://a.lan')
+    expect(url).toHaveValue('a.lan')
+    expect(screen.getByLabelText('Protocolo')).toHaveValue('http://')
+
+    await user.click(screen.getByRole('button', { name: 'Guardar monitor' }))
+    await screen.findByText('detalle del monitor')
+    expect(posted(calls, '/api/monitors')[0].body).toMatchObject({ target: 'http://a.lan' })
+  })
+
+  it('al editar un monitor HTTP separa el protocolo de la URL', async () => {
+    stubApi({ 'GET /api/monitors/5': { ...created, id: 5, kind: 'http', target: 'http://x.lan' } })
+    renderForm('/monitores/5/editar')
+
+    expect(await screen.findByLabelText('URL')).toHaveValue('x.lan')
+    expect(screen.getByLabelText('Protocolo')).toHaveValue('http://')
   })
 
   it('bajar el intervalo ajusta el timeout para que siga siendo menor', async () => {

@@ -35,16 +35,26 @@ const TARGET_LABEL: Record<Kind, string> = {
 }
 
 const TARGET_PLACEHOLDER: Record<Kind, string> = {
-  http: 'https://vault.casa.lan',
+  http: 'vault.casa.lan',
   tcp: '192.168.1.10:25565',
   ping: '192.168.1.1',
   dns: 'casa.lan',
   docker: 'cloudflared',
 }
 
+type Scheme = 'https://' | 'http://'
+
+/** Separa el protocolo de una URL; `scheme` es undefined si no lo trae. */
+function splitURL(url: string): { scheme?: Scheme; rest: string } {
+  const m = /^\s*(https?:\/\/)(.*)$/i.exec(url)
+  return m ? { scheme: m[1].toLowerCase() as Scheme, rest: m[2] } : { rest: url }
+}
+
 type Values = {
   name: string
   kind: Kind
+  /** Solo HTTP: `target` guarda lo que va detrás del protocolo. */
+  scheme: Scheme
   target: string
   method: string
   acceptedCodes: string
@@ -64,6 +74,7 @@ type Values = {
 const EMPTY: Values = {
   name: '',
   kind: 'http',
+  scheme: 'https://',
   target: '',
   method: 'GET',
   acceptedCodes: '200–299',
@@ -82,10 +93,12 @@ const EMPTY: Values = {
 
 function fromMonitor(m: Monitor): Values {
   const s = m.settings
+  const url = m.kind === 'http' ? splitURL(m.target) : { rest: m.target }
   return {
     name: m.name,
     kind: m.kind,
-    target: m.target,
+    scheme: url.scheme ?? 'https://',
+    target: url.rest,
     method: s.method ?? 'GET',
     acceptedCodes: s.accepted_codes ?? '200–299',
     keyword: s.keyword ?? '',
@@ -120,7 +133,7 @@ function toConfig(v: Values): MonitorConfig {
   return {
     name: v.name,
     kind: v.kind,
-    target: v.target.trim(),
+    target: (v.kind === 'http' ? v.scheme : '') + v.target.trim(),
     settings,
     interval_s: v.interval,
     timeout_s: v.timeout,
@@ -200,6 +213,12 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
     test.reset()
   }
 
+  function typeTarget(value: string) {
+    // Si pegan una URL completa, su protocolo pasa al desplegable para no duplicarlo.
+    const url = values.kind === 'http' ? splitURL(value) : { rest: value }
+    setValues((v) => ({ ...v, scheme: url.scheme ?? v.scheme, target: url.rest }))
+  }
+
   function pickInterval(interval: number) {
     // El timeout debe ser menor que el intervalo: si ya no cabe, baja al mayor que sí.
     setValues((v) => {
@@ -229,7 +248,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
     }
   }
 
-  const isHttps = values.target.startsWith('https://')
+  const isHttps = values.scheme === 'https://'
 
   return (
     <>
@@ -273,25 +292,39 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                   onChange={(e) => set('name', e.target.value)}
                 />
               </label>
-              <label className={styles.field}>
-                {TARGET_LABEL[values.kind]}
-                <input
-                  className={`${styles.input} mono`}
-                  type="text"
-                  value={values.target}
-                  placeholder={TARGET_PLACEHOLDER[values.kind]}
-                  list={values.kind === 'docker' ? 'contenedores' : undefined}
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  onChange={(e) => set('target', e.target.value)}
-                />
+              <div className={styles.field}>
+                <label htmlFor="destino">{TARGET_LABEL[values.kind]}</label>
+                <div className={styles.url}>
+                  {values.kind === 'http' && (
+                    <select
+                      aria-label="Protocolo"
+                      className={`${styles.input} ${styles.scheme} mono`}
+                      value={values.scheme}
+                      onChange={(e) => set('scheme', e.target.value as Scheme)}
+                    >
+                      <option>https://</option>
+                      <option>http://</option>
+                    </select>
+                  )}
+                  <input
+                    id="destino"
+                    className={`${styles.input} mono`}
+                    type="text"
+                    value={values.target}
+                    placeholder={TARGET_PLACEHOLDER[values.kind]}
+                    list={values.kind === 'docker' ? 'contenedores' : undefined}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    onChange={(e) => typeTarget(e.target.value)}
+                  />
+                </div>
                 {values.kind === 'docker' && (
                   <datalist id="contenedores">
                     {containers.data?.map((c) => <option key={c} value={c} />)}
                   </datalist>
                 )}
-              </label>
+              </div>
             </div>
 
             {values.kind === 'http' && (
