@@ -110,10 +110,12 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 			Sampler:    sampler,
 			Hardware:   local.Info(),
 			Disks:      func() []metrics.Disk { return metrics.Disks(cfg.HostProc, cfg.HostRoot) },
+			Logs:       dk,
+			Done:       ctx.Done(),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
-		// Sin WriteTimeout: los logs en vivo del hito 4 mantienen respuestas abiertas.
+		// Sin WriteTimeout: los logs en vivo mantienen respuestas abiertas.
 	}
 
 	slog.Info("Custos escuchando", "dirección", ln.Addr().String(), "datos", cfg.DataDir)

@@ -2,7 +2,7 @@
 
 Panel de monitorización para tu servidor Linux, en español y pensado para el homelab.
 
-> **Estado: en desarrollo.** Hoy puedes instalarlo, entrar al panel, crear monitores y ver las métricas del servidor y de sus contenedores. Logs, alertas y la página de estado llegan en los próximos hitos (mira [Estado y hoja de ruta](#estado-y-hoja-de-ruta)).
+> **Estado: en desarrollo.** Hoy puedes instalarlo, entrar al panel, crear monitores, ver las métricas del servidor y de sus contenedores y seguir sus logs en vivo. Alertas y la página de estado llegan en los próximos hitos (mira [Estado y hoja de ruta](#estado-y-hoja-de-ruta)).
 
 ## Qué es Custos
 
@@ -24,12 +24,12 @@ Se instala en un servidor, se abre en el navegador y no necesita nada más: ni b
 - Límite de intentos de inicio de sesión y sesiones que caducan.
 - **Monitores**: comprobaciones HTTP/HTTPS (códigos aceptados, palabra clave, aviso de certificado por vencer), TCP, ping, DNS y estado de contenedores Docker. Cada uno con intervalo, timeout y reintentos antes de darlo por caído; «Probar ahora» con el desglose de tiempos; pausar, editar y eliminar; gráfico de respuesta de 24 h, uptime de 24 h y 30 d y eventos. Los avisos (Telegram, correo) llegan con las alertas.
 - **Métricas**: CPU, carga, temperatura, red y disco I/O del servidor, y CPU, memoria (contra su límite), red y reinicios de cada contenedor, leídos de `/proc` y de los cgroups v2 cada 10 s. Rangos de 1 h, 24 h, 7 d y 30 d (crudo 24 h, agregados de 1 min 7 d y de 15 min 30 d) y uso de los discos montados.
+- **Logs en vivo**: los logs de tus contenedores en directo, con filtro por texto o expresión regular, filtro por nivel, JSON legible y pausa. No se guardan: solo se ve lo que Docker conserva.
 
 **Próximamente** (el menú ya muestra estas secciones, pero dicen «Esta sección llega en un próximo hito»)
 
 | Hito | Qué traerá |
 |---|---|
-| Logs en vivo | Logs de tus contenedores en directo, con filtros. No se guardan. |
 | Alertas | Avisos por Telegram y correo, ventanas de mantenimiento y un «latido» externo que avisa si el propio servidor se cae. |
 | Página de estado | Una página pública con el estado de los servicios que elijas, sin mostrar IPs ni puertos. |
 | Versiones publicadas | Imágenes y binarios listos para descargar. |

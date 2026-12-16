@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -175,5 +176,33 @@ func TestListAll(t *testing.T) {
 	}
 	if len(list) != 1 || list[0] != (Summary{ID: "a1", Name: "nginx", Image: "nginx:1.27", State: "running"}) {
 		t.Errorf("list = %+v", list)
+	}
+}
+
+func TestLogs(t *testing.T) {
+	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/containers/nope/logs" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Write([]byte(r.URL.RawQuery))
+	}))
+
+	for since, want := range map[string]string{
+		"":             "follow=1&stderr=1&stdout=1&tail=200&timestamps=1",
+		"12.000000005": "follow=1&since=12.000000005&stderr=1&stdout=1&tail=all&timestamps=1",
+	} {
+		body, err := c.Logs(t.Context(), "web", 200, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := io.ReadAll(body)
+		body.Close()
+		if string(got) != want {
+			t.Errorf("since %q: consulta = %s", since, got)
+		}
+	}
+	if _, err := c.Logs(t.Context(), "nope", 200, ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("err = %v, quería ErrNotFound", err)
 	}
 }

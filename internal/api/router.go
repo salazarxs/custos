@@ -27,6 +27,9 @@ type Deps struct {
 	Sampler  MetricsLatest         // última muestra del servidor y de los contenedores
 	Hardware metrics.Info          // modelo de CPU, hilos y memoria para el subtítulo
 	Disks    func() []metrics.Disk // discos montados, leídos al pedirlos
+
+	Logs LogSource       // logs en vivo de Docker
+	Done <-chan struct{} // se cierra al apagar: corta los flujos que si no nunca terminarían
 }
 
 type server struct {
@@ -49,6 +52,9 @@ func NewRouter(d Deps) http.Handler {
 	}
 	if d.Metrics != nil && d.Sampler != nil && d.Disks != nil {
 		s.metricsRoutes(mux)
+	}
+	if d.Logs != nil {
+		mux.Handle("GET /api/logs/stream", s.requireAuth(http.HandlerFunc(s.streamLogs)))
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "No encontrado")

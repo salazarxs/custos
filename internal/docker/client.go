@@ -1,5 +1,5 @@
 // Package docker es un cliente mínimo de la API de Docker sobre el socket Unix.
-// Solo implementa lo que Custos necesita (inspeccionar y listar contenedores) para no arrastrar el SDK completo.
+// Solo implementa lo que Custos necesita (inspeccionar, listar y leer logs) para no arrastrar el SDK completo.
 package docker
 
 import (
@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -35,6 +36,7 @@ type Container struct {
 	Name         string
 	Pid          int    // 0 si no está en ejecución
 	NetworkMode  string // "host" si comparte la red del servidor
+	Tty          bool   // con TTY el flujo de logs llega sin cabeceras de multiplexado
 	Status       string // running, exited, restarting, paused...
 	Health       string // "" si no tiene healthcheck; healthy, unhealthy o starting
 	RestartCount int
@@ -78,7 +80,10 @@ type inspectResponse struct {
 	ID           string `json:"Id"`
 	Name         string `json:"Name"`
 	RestartCount int    `json:"RestartCount"`
-	HostConfig   struct {
+	Config       struct {
+		Tty bool `json:"Tty"`
+	} `json:"Config"`
+	HostConfig struct {
 		NetworkMode string `json:"NetworkMode"`
 	} `json:"HostConfig"`
 	State struct {
@@ -101,6 +106,7 @@ func (c *Client) Inspect(ctx context.Context, name string) (Container, error) {
 		ID:           out.ID,
 		Pid:          out.State.Pid,
 		NetworkMode:  out.HostConfig.NetworkMode,
+		Tty:          out.Config.Tty,
 		Name:         strings.TrimPrefix(out.Name, "/"),
 		Status:       out.State.Status,
 		RestartCount: out.RestartCount,
@@ -112,6 +118,33 @@ func (c *Client) Inspect(ctx context.Context, name string) (Container, error) {
 		ct.StartedAt = t
 	}
 	return ct, nil
+}
+
+// Logs abre el flujo en directo de un contenedor: las últimas tail líneas o, con since (segundos Unix,
+// admite decimales), todo lo posterior. Cada línea lleva su marca de tiempo. El flujo termina cuando el
+// contenedor se detiene o se cancela ctx; quien llama debe cerrarlo.
+func (c *Client) Logs(ctx context.Context, name string, tail int, since string) (io.ReadCloser, error) {
+	q := url.Values{"follow": {"1"}, "stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"}, "tail": {strconv.Itoa(tail)}}
+	if since != "" {
+		q.Set("since", since)
+		q.Set("tail", "all")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/containers/"+url.PathEscape(name)+"/logs?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, c.dialError(err)
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		if res.StatusCode == http.StatusNotFound {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("%w: Docker respondió %s", ErrUnavailable, res.Status)
+	}
+	return res.Body, nil
 }
 
 // Summary es una fila de la lista de contenedores.
