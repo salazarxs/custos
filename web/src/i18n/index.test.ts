@@ -10,7 +10,7 @@ describe('i18n', () => {
 
   it('interpola y traduce errores por código, con el mensaje del servidor como respaldo', () => {
     expect(t('errors.too_many_attempts', { min: 3 })).toBe('Demasiados intentos. Prueba de nuevo en 3 min')
-    expect(apiErrorText({ message: 'x', code: 'too_many_containers', params: { max: 64 } })).toBe('Elige entre 1 y 64 contenedores')
+    expect(apiErrorText({ message: 'x', code: 'too_many_containers', params: { max: 64 } })).toBe('Elige entre 1 y 64 orígenes')
     expect(apiErrorText({ message: 'del servidor', code: 'nuevo' })).toBe('del servidor')
     expect(apiErrorText({ message: 'sin código' })).toBe('sin código')
   })

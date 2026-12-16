@@ -325,3 +325,21 @@
   padding: 0 12px;
   font-size: 13px;
 }
+
+.tabs {
+  align-self: flex-start;
+}
+
+/* Puede haber cientos de servicios: la lista se desplaza sola. */
+.scroll {
+  max-height: 660px;
+  overflow-y: auto;
+}
+
+.group {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+}

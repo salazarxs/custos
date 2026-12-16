@@ -130,6 +130,15 @@ func (s *Store) RollupMetrics(ctx context.Context, now time.Time) error {
 			GROUP BY host_id, name, ts / ?1`, step.to, step.from, until); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT OR IGNORE INTO signal_metrics (target_id, res, ts, rps, error_pct, p95_ms, saturation)
+			SELECT target_id, ?1, ts / ?1 * ?1, AVG(rps), AVG(error_pct), AVG(p95_ms), AVG(saturation)
+			FROM signal_metrics s
+			WHERE res = ?2 AND ts < ?3
+			  AND ts >= COALESCE((SELECT MAX(ts) FROM signal_metrics WHERE target_id = s.target_id AND res = ?1), 0)
+			GROUP BY target_id, ts / ?1`, step.to, step.from, until); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -141,7 +150,7 @@ func (s *Store) PurgeMetrics(ctx context.Context, now time.Time) error {
 		keep time.Duration
 	}{{resRaw, rawRetention}, {resMinute, minuteRetention}, {resQuart, quartRetention}} {
 		cutoff := now.Add(-r.keep).Unix()
-		for _, table := range []string{"host_metrics", "container_metrics"} {
+		for _, table := range []string{"host_metrics", "container_metrics", "signal_metrics"} {
 			if _, err := s.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE res = ? AND ts < ?`, r.res, cutoff); err != nil {
 				return err
 			}

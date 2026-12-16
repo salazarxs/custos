@@ -100,6 +100,21 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 		sampler.Run(ctx)
 	}()
 
+	targets, err := st.Targets(ctx)
+	if err != nil {
+		ln.Close()
+		return fmt.Errorf("leer los objetivos de métricas: %w", err)
+	}
+	scraper := metrics.NewScraper(st, sampler.Latest)
+	for _, t := range targets {
+		scraper.Upsert(t)
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		scraper.Run(ctx)
+	}()
+
 	srv := &http.Server{
 		Handler: api.NewRouter(api.Deps{
 			Auth:    svc,
@@ -116,7 +131,11 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 			Sampler:    sampler,
 			Hardware:   local.Info(),
 			Disks:      func() []metrics.Disk { return metrics.Disks(cfg.HostProc, cfg.HostRoot) },
+			Signals:    st,
+			Scraper:    scraper,
 			Logs:       dk,
+			HostRoot:   cfg.HostRoot,
+			LogFiles:   cfg.LogFiles,
 			Done:       ctx.Done(),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

@@ -30,8 +30,13 @@ type Deps struct {
 	Hardware metrics.Info          // modelo de CPU, hilos y memoria para el subtítulo
 	Disks    func() []metrics.Disk // discos montados, leídos al pedirlos
 
-	Logs LogSource       // logs en vivo de Docker
-	Done <-chan struct{} // se cierra al apagar: corta los flujos que si no nunca terminarían
+	Signals SignalStore   // objetivos /metrics y sus señales
+	Scraper SignalScraper // lee los objetivos
+
+	Logs     LogSource       // logs en vivo de Docker
+	HostRoot string          // raíz del servidor, para leer su journal y sus archivos de log
+	LogFiles []string        // globs de los archivos de log que se pueden leer, relativos a HostRoot
+	Done     <-chan struct{} // se cierra al apagar: corta los flujos que si no nunca terminarían
 }
 
 type server struct {
@@ -55,8 +60,12 @@ func NewRouter(d Deps) http.Handler {
 	if d.Metrics != nil && d.Sampler != nil && d.Disks != nil {
 		s.metricsRoutes(mux)
 	}
+	if d.Signals != nil && d.Scraper != nil {
+		s.signalRoutes(mux)
+	}
 	if d.Logs != nil {
 		mux.Handle("GET /api/logs/stream", s.requireAuth(http.HandlerFunc(s.streamLogs)))
+		mux.Handle("GET /api/logs/sources", s.requireAuth(http.HandlerFunc(s.logSources)))
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No encontrado")
@@ -125,4 +134,15 @@ func (s *server) metricsRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/metrics/containers", auth(http.HandlerFunc(s.containerMetrics)))
 	mux.Handle("GET /api/metrics/containers/{name}", auth(http.HandlerFunc(s.containerHistory)))
 	mux.Handle("GET /api/metrics/disks", auth(http.HandlerFunc(s.diskMetrics)))
+}
+
+func (s *server) signalRoutes(mux *http.ServeMux) {
+	auth := s.requireAuth
+	mux.Handle("GET /api/metrics/targets", auth(http.HandlerFunc(s.listTargets)))
+	mux.Handle("POST /api/metrics/targets", auth(http.HandlerFunc(s.saveTarget)))
+	mux.Handle("POST /api/metrics/targets/test", auth(http.HandlerFunc(s.testTarget)))
+	mux.Handle("GET /api/metrics/targets/{id}", auth(http.HandlerFunc(s.targetSeries)))
+	mux.Handle("PUT /api/metrics/targets/{id}", auth(http.HandlerFunc(s.saveTarget)))
+	mux.Handle("DELETE /api/metrics/targets/{id}", auth(http.HandlerFunc(s.deleteTarget)))
+	mux.Handle("GET /api/metrics/targets/{id}/raw", auth(http.HandlerFunc(s.targetRaw)))
 }

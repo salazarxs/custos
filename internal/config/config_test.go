@@ -1,6 +1,7 @@
 package config
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -46,6 +47,7 @@ func TestLoadOverrides(t *testing.T) {
 		"HOST_ROOT":             "/host/root",
 		"HOST_PROC":             "/host/proc",
 		"DOCKER_HOST":           "unix:///run/podman/podman.sock",
+		"CUSTOS_LOG_FILES":      " /var/log/nginx/*.log, ,/opt/app.log",
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -58,8 +60,9 @@ func TestLoadOverrides(t *testing.T) {
 		HostRoot:      "/host/root",
 		HostProc:      "/host/proc",
 		DockerHost:    "unix:///run/podman/podman.sock",
+		LogFiles:      []string{"/var/log/nginx/*.log", "/opt/app.log"},
 	}
-	if cfg != want {
+	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("cfg = %+v, quería %+v", cfg, want)
 	}
 }
@@ -95,6 +98,14 @@ func TestLoadRejectsNonUnixDockerHost(t *testing.T) {
 		_, err := Load(env(map[string]string{"DOCKER_HOST": host}))
 		if err == nil || !strings.Contains(err.Error(), "DOCKER_HOST") {
 			t.Errorf("DOCKER_HOST=%q: err = %v, quería un error que mencione DOCKER_HOST", host, err)
+		}
+	}
+}
+
+func TestLoadRejectsBadLogFiles(t *testing.T) {
+	for _, v := range []string{"relativo.log", "/var/log/[.log"} {
+		if _, err := Load(env(map[string]string{"CUSTOS_LOG_FILES": v})); err == nil {
+			t.Errorf("CUSTOS_LOG_FILES=%q debería fallar", v)
 		}
 	}
 }

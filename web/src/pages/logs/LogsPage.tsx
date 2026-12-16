@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import { ApiError } from '../../api/client'
 import { useLogStream, type LogLine } from '../../api/logs'
 import { useContainerMetrics, type ContainerMetric } from '../../api/metrics'
@@ -6,7 +6,10 @@ import { formatBytes, formatPercent } from '../../lib/format'
 import { passesLevel, prettyJson, type LevelFilter } from '../../lib/logLevel'
 import shared from '../monitores/shared.module.css'
 import styles from './LogsPage.module.css'
-import { apiErrorText, locale, t } from '../../i18n'
+import { AccessLogView } from './AccessLogView'
+import { LogTabs, type LogTab } from './LogTabs'
+import { MAX_SOURCES, time, useStickToEnd } from './shared'
+import { apiErrorText, t } from '../../i18n'
 
 const LEVELS: { id: LevelFilter; label: string }[] = [
   { id: 'all', label: t('logs.all') },
@@ -14,11 +17,6 @@ const LEVELS: { id: LevelFilter; label: string }[] = [
   { id: 'warn', label: t('logs.warn') },
   { id: 'error', label: 'Error' },
 ]
-
-// El mismo tope que el servidor.
-const MAX_CONTAINERS = 64
-
-const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 
 function statsOf(c: ContainerMetric): string {
   if (c.state === 'running') return `${formatPercent(c.cpu, 1)} · ${formatBytes(c.mem)}`
@@ -41,6 +39,13 @@ function matcher(text: string, isRegex: boolean): ((s: string) => boolean) | nul
 }
 
 export function LogsPage() {
+  const [tab, setTab] = useState<LogTab>('live')
+  const tabs = <LogTabs tab={tab} onChange={setTab} />
+  // Cada pestaña abre su propio flujo, así que solo se monta la visible.
+  return tab === 'live' ? <LiveView tabs={tabs} /> : <AccessLogView tabs={tabs} />
+}
+
+function LiveView({ tabs }: { tabs: ReactNode }) {
   const containers = useContainerMetrics()
   const list = useMemo(
     () => [...(containers.data?.containers ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
@@ -48,8 +53,8 @@ export function LogsPage() {
   )
   // Se guardan los desmarcados: así un contenedor nuevo o que reinicia no cambia la elección.
   const [off, setOff] = useState<ReadonlySet<string>>(new Set())
-  const selected = list.filter((c) => !off.has(c.name)).map((c) => c.name).slice(0, MAX_CONTAINERS)
-  const { lines, warnings, broken } = useLogStream(selected)
+  const selected = list.filter((c) => !off.has(c.name)).map((c) => c.name).slice(0, MAX_SOURCES)
+  const { lines, warnings, broken } = useLogStream(selected.map((name) => `c:${name}`))
 
   const [filter, setFilter] = useState('')
   const [isRegex, setRegex] = useState(false)
@@ -61,15 +66,7 @@ export function LogsPage() {
   const on = new Set(selected)
   const visible = (frozen ?? lines).filter((l) => on.has(l.c) && passesLevel(l.level, level) && (!match || match(l.msg)))
 
-  const panel = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
-  const toEnd = () => {
-    stick.current = true
-    if (panel.current) panel.current.scrollTop = panel.current.scrollHeight
-  }
-  useLayoutEffect(() => {
-    if (stick.current) toEnd()
-  })
+  const { panel, toEnd, onScroll } = useStickToEnd()
 
   const toggle = (name: string) =>
     setOff((prev) => {
@@ -102,6 +99,8 @@ export function LogsPage() {
         </button>
       </header>
 
+      {tabs}
+
       <div className={styles.columns}>
         <section aria-labelledby="h-src" className={styles.sources}>
           <h2 id="h-src" className={styles.sourcesTitle}>
@@ -122,7 +121,7 @@ export function LogsPage() {
               <span aria-hidden="true" className={styles.dot} style={{ background: c.state === 'running' ? 'var(--up)' : 'var(--down)' }} />
             </button>
           ))}
-          {list.length - off.size > MAX_CONTAINERS && <p className={styles.empty}>{t('logs.max', { n: MAX_CONTAINERS })}</p>}
+          {list.length - off.size > MAX_SOURCES && <p className={styles.empty}>{t('logs.max', { n: MAX_SOURCES })}</p>}
         </section>
 
         <section aria-label={t('logs.stream')} className={styles.stream}>
@@ -162,10 +161,10 @@ export function LogsPage() {
           {!match && <p role="alert" className={shared.error}>{t('logs.badRegex')}</p>}
           {notice && <p role="alert" className={shared.error}>{notice}</p>}
           {Object.entries(warnings)
-            .filter(([c]) => on.has(c))
-            .map(([c, msg]) => (
-              <p key={c} className={`${styles.warning} mono`}>
-                {c}: {msg}
+            .filter(([src]) => on.has(src.slice(2)))
+            .map(([src, msg]) => (
+              <p key={src} className={`${styles.warning} mono`}>
+                {src.slice(2)}: {msg}
               </p>
             ))}
 
@@ -176,10 +175,7 @@ export function LogsPage() {
             aria-label={t('logs.lines')}
             tabIndex={0}
             className={styles.log}
-            onScroll={(e) => {
-              const el = e.currentTarget
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-            }}
+            onScroll={onScroll}
           >
             {visible.map((l) => (
               <Row key={l.id} line={l} pretty={pretty} />

@@ -25,7 +25,9 @@ Se instala en un servidor, se abre en el navegador y no necesita nada más: ni b
 - **Monitores**: comprobaciones HTTP/HTTPS (códigos aceptados, palabra clave, aviso de certificado por vencer), TCP, gRPC (`grpc.health.v1`), ping, DNS y estado de contenedores Docker. Cada uno con intervalo, timeout, fallos seguidos antes de darlo por caído y éxitos seguidos para darlo por recuperado; «Probar ahora» con el desglose de tiempos; pausar, editar y eliminar; gráfico de respuesta de 24 h, uptime de 24 h y 30 d y eventos.
 - **Circuit breaker** (pantalla Alertas): marca como «degradado» al monitor que falla a ratos sin llegar a caído, por fallos seguidos o por porcentaje de fallos en los últimos chequeos. Viene activado (2 seguidos o 25 % de los últimos 20). Los avisos (Telegram, correo) llegan con las alertas.
 - **Métricas**: CPU, carga, temperatura, red y disco I/O del servidor, y CPU, memoria (contra su límite), red y reinicios de cada contenedor, leídos de `/proc` y de los cgroups v2 cada 10 s. Rangos de 1 h, 24 h, 7 d y 30 d (crudo 24 h, agregados de 1 min 7 d y de 15 min 30 d) y uso de los discos montados.
+- **Señales doradas (solo API, aún sin pantalla)**: Custos lee el `/metrics` (formato Prometheus) de tus apps cada 10 s y calcula latencia p95, peticiones por segundo, % de errores 5xx y saturación, con filtros include/exclude por expresión regular. Se gestionan en `/api/metrics/targets`.
 - **Logs en vivo**: los logs de tus contenedores en directo, con filtro por texto o expresión regular, filtro por nivel, JSON legible y pausa. No se guardan: solo se ve lo que Docker conserva.
+- **Access log** (pestaña en Logs): sigue en vivo contenedores, servicios de systemd y archivos de log del servidor; parte las líneas JSON o `clave=valor` en campos, filtra por campo (`status=500 method!=GET path~^/api`) y por origen, y las muestra como JSON o texto. Los servicios necesitan `journalctl`, así que **solo aparecen en instalación directa**; en Docker o Podman se ven contenedores y los archivos que el usuario del contenedor pueda leer.
 - **Idioma**: interfaz en español o inglés, según el navegador, con un selector ES/EN. Los mensajes de los chequeos, los eventos y los errores de Docker siguen en español.
 
 **Próximamente** (el menú ya muestra estas secciones, pero dicen «Esta sección llega en un próximo hito»)
@@ -142,6 +144,7 @@ El instalador guarda la configuración en `/etc/custos/custos.env` (si lo ejecut
 | `CUSTOS_DATA_DIR` | `./data` | Carpeta donde guarda sus datos. Instalado: `/var/lib/custos` (directo) o `/data` dentro del contenedor. |
 | `CUSTOS_ADMIN_PASSWORD` | vacía | Crea el usuario `admin` en el primer arranque, solo si aún no existe ningún usuario. |
 | `CUSTOS_TRUST_PROXY` | desactivado | Pon `1` o `true` si hay un proxy inverso delante. |
+| `CUSTOS_LOG_FILES` | `/var/log/*.log` | Archivos de log que se pueden ver en Access log: rutas absolutas o globs del servidor, separados por coma. Solo archivos normales, no enlaces simbólicos. |
 | `DOCKER_HOST` | `unix:///var/run/docker.sock` | Socket de Docker para los monitores de contenedor. Solo se admite `unix://`. |
 | `HOST_ROOT` y `HOST_PROC` | `/` y `/proc` | Dónde leer el sistema del servidor. En los contenedores ya están ajustadas. |
 

@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -37,7 +39,7 @@ func (f *fakeLogs) Logs(_ context.Context, name string, _ int, since string) (io
 	return io.NopCloser(strings.NewReader("1970-01-01T00:00:12.000000005Z hola de " + name + "\n")), nil
 }
 
-func newLogEnv(t *testing.T, done chan struct{}) (*env, *fakeLogs, *http.Cookie) {
+func newLogEnv(t *testing.T, done chan struct{}, hostRoot ...string) (*env, *fakeLogs, *http.Cookie) {
 	t.Helper()
 	st, err := store.Open(t.Context(), t.TempDir())
 	if err != nil {
@@ -46,14 +48,18 @@ func newLogEnv(t *testing.T, done chan struct{}) (*env, *fakeLogs, *http.Cookie)
 	t.Cleanup(func() { st.Close() })
 	c := &clock{t: time.Unix(1_800_000_000, 0)}
 	src := &fakeLogs{}
-	srv := httptest.NewServer(NewRouter(Deps{
+	deps := Deps{
 		Auth:    auth.NewService(st, c.now),
 		Limiter: auth.NewLimiter(5, 15*time.Minute, c.now),
 		Host:    func() hostinfo.Info { return hostinfo.Info{} },
 		Web:     http.NotFoundHandler(),
 		Logs:    src,
 		Done:    done,
-	}))
+	}
+	if len(hostRoot) > 0 {
+		deps.HostRoot, deps.LogFiles = hostRoot[0], []string{"/var/log/*.log"}
+	}
+	srv := httptest.NewServer(NewRouter(deps))
 	t.Cleanup(srv.Close)
 	e := &env{t: t, srv: srv, clock: c}
 	return e, src, e.setup()
@@ -111,9 +117,9 @@ func TestLogStream(t *testing.T) {
 
 	for _, want := range []string{
 		"id: 12000000005\n",
-		`data: {"c":"web","t":12000,"err":false,"msg":"hola de web"}`,
-		`data: {"c":"db","t":12000,"err":false,"msg":"hola de db"}`,
-		"event: aviso\ndata: {\"c\":\"nope\",\"msg\":\"el contenedor no existe\"}",
+		`data: {"k":"c","c":"web","t":12000,"err":false,"msg":"hola de web"}`,
+		`data: {"k":"c","c":"db","t":12000,"err":false,"msg":"hola de db"}`,
+		"event: aviso\ndata: {\"c\":\"nope\",\"k\":\"c\",\"msg\":\"el contenedor no existe\"}",
 	} {
 		if n := strings.Count(out, want); n == 0 || (!strings.HasPrefix(want, "id:") && n != 1) {
 			t.Errorf("%q aparece %d veces en:\n%s", want, n, out)
@@ -124,4 +130,56 @@ func TestLogStream(t *testing.T) {
 	if last := src.sinces[len(src.sinces)-1]; last != "12.000000005" {
 		t.Errorf("since al reenganchar = %q", last)
 	}
+}
+
+func TestLogFileSources(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "var/log")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "app.log"), []byte("status=200\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "app.log"), filepath.Join(dir, "link.log")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "") // sin journalctl
+	done := make(chan struct{})
+	e, _, cookie := newLogEnv(t, done, root)
+
+	if resp, _ := e.do("GET", "/api/logs/sources", nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("sin sesión: %d", resp.StatusCode)
+	}
+	get := func(path string) *http.Response {
+		req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
+		req.AddCookie(cookie)
+		resp, err := e.srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return resp
+	}
+	body, _ := io.ReadAll(get("/api/logs/sources").Body)
+	if want := `{"units":[],"files":["/var/log/app.log"],"journal_error":"journald no disponible"}`; strings.TrimSpace(string(body)) != want {
+		t.Errorf("sources = %s", body)
+	}
+	for _, q := range []string{"f=/etc/passwd", "f=/var/log/link.log", "f=/var/log/../log/app.log", "u=-x", "u=a*", "u=a%20b"} {
+		if resp := get("/api/logs/stream?" + q); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: %d, quería 400", q, resp.StatusCode)
+		}
+	}
+
+	sc := bufio.NewScanner(get("/api/logs/stream?f=/var/log/app.log").Body)
+	for sc.Scan() {
+		if line := sc.Text(); strings.HasPrefix(line, "data: ") {
+			if !strings.Contains(line, `"k":"f","c":"/var/log/app.log"`) || !strings.Contains(line, `"msg":"status=200"`) {
+				t.Errorf("línea = %s", line)
+			}
+			close(done)
+			return
+		}
+	}
+	t.Error("no llegó ninguna línea")
 }
