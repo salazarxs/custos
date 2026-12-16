@@ -101,7 +101,7 @@ func (s *server) viewOf(ctx context.Context, m monitor.Monitor) (monitorView, er
 func monitorID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id < 1 {
-		writeError(w, http.StatusNotFound, "No encontrado")
+		writeError(w, http.StatusNotFound, "not_found", "No encontrado")
 		return 0, false
 	}
 	return id, true
@@ -111,22 +111,12 @@ func monitorID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 func failMonitor(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, monitor.ErrInvalid):
-		writeError(w, http.StatusBadRequest, errorText(err))
+		writeCodedErr(w, r, http.StatusBadRequest, err)
 	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, "No existe ese monitor")
+		writeError(w, http.StatusNotFound, "monitor_not_found", "No existe ese monitor")
 	default:
 		serverError(w, r, err)
 	}
-}
-
-// errorText quita el prefijo "monitor no válido: " que añade ErrInvalid.
-func errorText(err error) string {
-	msg := err.Error()
-	prefix := monitor.ErrInvalid.Error() + ": "
-	if len(msg) > len(prefix) && msg[:len(prefix)] == prefix {
-		return msg[len(prefix):]
-	}
-	return msg
 }
 
 func (s *server) listMonitors(w http.ResponseWriter, r *http.Request) {
@@ -302,7 +292,7 @@ func (s *server) monitorEvents(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > 100 {
-			writeError(w, http.StatusBadRequest, "El límite debe estar entre 1 y 100")
+			writeError(w, http.StatusBadRequest, "invalid_limit", "El límite debe estar entre 1 y 100")
 			return
 		}
 		limit = n
@@ -326,7 +316,7 @@ func (s *server) runTest(w http.ResponseWriter, r *http.Request, cfg monitor.Con
 	case s.tests <- struct{}{}:
 		defer func() { <-s.tests }()
 	default:
-		writeError(w, http.StatusTooManyRequests, "Hay demasiadas pruebas en curso. Espera un momento")
+		writeError(w, http.StatusTooManyRequests, "too_many_tests", "Hay demasiadas pruebas en curso. Espera un momento")
 		return
 	}
 	writeJSON(w, http.StatusOK, s.Scheduler.Test(r.Context(), cfg))

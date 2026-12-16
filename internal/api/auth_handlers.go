@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"custos/internal/auth"
+	"custos/internal/coded"
 	"custos/internal/store"
 )
 
@@ -32,9 +33,9 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			writeError(w, http.StatusRequestEntityTooLarge, "La solicitud es demasiado grande")
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large", "La solicitud es demasiado grande")
 		} else {
-			writeError(w, http.StatusBadRequest, "La solicitud no es válida")
+			writeError(w, http.StatusBadRequest, "bad_request", "La solicitud no es válida")
 		}
 		return false
 	}
@@ -101,10 +102,10 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	token, err := s.Auth.Setup(r.Context(), c.Username, c.Password)
 	switch {
 	case errors.Is(err, store.ErrSetupDone):
-		writeError(w, http.StatusConflict, "Custos ya tiene una cuenta de administrador")
+		writeError(w, http.StatusConflict, "setup_done", "Custos ya tiene una cuenta de administrador")
 		return
 	case errors.Is(err, auth.ErrInvalidUsername), errors.Is(err, auth.ErrInvalidPassword):
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeCodedErr(w, r, http.StatusBadRequest, err)
 		return
 	case err != nil:
 		serverError(w, r, err)
@@ -127,7 +128,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if retry, blocked := s.Limiter.Blocked(ip); blocked {
 		minutes := max(int(math.Ceil(retry.Minutes())), 1)
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
-		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("Demasiados intentos. Prueba de nuevo en %d min", minutes))
+		writeCoded(w, http.StatusTooManyRequests, &coded.Error{Code: "too_many_attempts", Msg: fmt.Sprintf("Demasiados intentos. Prueba de nuevo en %d min", minutes), Params: map[string]any{"min": minutes}})
 		return
 	}
 
@@ -135,7 +136,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, auth.ErrBadCredentials):
 		s.Limiter.Fail(ip)
-		writeError(w, http.StatusUnauthorized, auth.ErrBadCredentials.Error())
+		writeCodedErr(w, r, http.StatusUnauthorized, auth.ErrBadCredentials)
 		return
 	case err != nil:
 		serverError(w, r, err)

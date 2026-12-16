@@ -9,6 +9,7 @@ import (
 // nuevo, el chequeo para guardar y, solo si hubo un cambio que merece avisarse, un evento.
 //
 // Un fallo no pasa a "caído" hasta acumular cfg.Retries seguidos; mientras tanto el estado es "pendiente".
+// Un caído no se recupera hasta acumular cfg.RecoverAfter éxitos seguidos.
 func Evaluate(prev State, r Result, cfg Config, now time.Time) (State, Check, *Event) {
 	next := prev
 	next.LastCheckAt = now
@@ -27,8 +28,10 @@ func Evaluate(prev State, r Result, cfg Config, now time.Time) (State, Check, *E
 
 	if !r.OK {
 		next.FailStreak = prev.FailStreak + 1
+		next.OkStreak = 0
 		check.Status = CheckDown
-		if next.FailStreak >= cfg.Retries {
+		// Un fallo a media recuperación no devuelve un caído a "pendiente".
+		if next.FailStreak >= cfg.Retries || prev.Status == StatusDown {
 			setStatus(StatusDown)
 			if prev.Status != StatusDown {
 				emit(EventDown, "Caído · "+r.Message)
@@ -41,14 +44,21 @@ func Evaluate(prev State, r Result, cfg Config, now time.Time) (State, Check, *E
 	}
 
 	next.FailStreak = 0
-	check.OK = true
+	next.OkStreak = prev.OkStreak + 1
 	slow := cfg.SlowMS > 0 && r.LatencyMS > float64(cfg.SlowMS)
-	since := now.Sub(prev.Since)
+	check.Status = CheckUp
 	if slow {
 		check.Status = CheckSlow
+	}
+	if prev.Status == StatusDown && next.OkStreak < cfg.RecoverAfter {
+		return next, check, nil // sigue caído: la barra muestra el éxito, pero aún no cuenta para el uptime
+	}
+
+	check.OK = true
+	since := now.Sub(prev.Since)
+	if slow {
 		setStatus(StatusSlow)
 	} else {
-		check.Status = CheckUp
 		setStatus(StatusUp)
 	}
 

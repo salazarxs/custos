@@ -15,14 +15,16 @@ import {
   ResumenIcon,
 } from './icons'
 import styles from './Sidebar.module.css'
+import { t } from '../i18n'
+import { LangSwitch } from './LangSwitch'
 
 const links: { to: string; label: string; icon: ReactNode; end?: boolean }[] = [
-  { to: '/', label: 'Resumen', icon: <ResumenIcon />, end: true },
-  { to: '/monitores', label: 'Monitores', icon: <MonitoresIcon /> },
-  { to: '/metricas', label: 'Métricas', icon: <MetricasIcon /> },
-  { to: '/logs', label: 'Logs', icon: <LogsIcon /> },
-  { to: '/alertas', label: 'Alertas', icon: <AlertasIcon /> },
-  { to: '/estado', label: 'Página de estado', icon: <EstadoIcon /> },
+  { to: '/', label: t('nav.summary'), icon: <ResumenIcon />, end: true },
+  { to: '/monitores', label: t('nav.monitors'), icon: <MonitoresIcon /> },
+  { to: '/metricas', label: t('nav.metrics'), icon: <MetricasIcon /> },
+  { to: '/logs', label: t('nav.logs'), icon: <LogsIcon /> },
+  { to: '/alertas', label: t('nav.alerts'), icon: <AlertasIcon /> },
+  { to: '/estado', label: t('nav.status'), icon: <EstadoIcon /> },
 ]
 
 export function Sidebar() {
@@ -41,7 +43,7 @@ export function Sidebar() {
   }
 
   return (
-    <nav aria-label="Navegación principal" className={styles.nav}>
+    <nav aria-label={t('nav.label')} className={styles.nav}>
       <div className={styles.brand}>
         <BrandIcon />
         <span className={styles.brandName}>Custos</span>
@@ -57,7 +59,7 @@ export function Sidebar() {
             {l.to === '/monitores' && down > 0 && (
               <span className={styles.badge}>
                 <span aria-hidden="true" className={`${styles.dot} ${styles.dotDown}`} />
-                <span className="mono">{down === 1 ? '1 caído' : `${down} caídos`}</span>
+                <span className="mono">{down === 1 ? t('nav.downOne') : t('nav.downMany', { n: down })}</span>
               </span>
             )}
           </NavLink>
@@ -67,17 +69,18 @@ export function Sidebar() {
       <div className={styles.card}>
         <span className={styles.cardTitle}>
           <span aria-hidden="true" className={`${styles.dot} ${styles.dotWarn}`} />
-          Sin heartbeat externo
+          {t('nav.noHeartbeat')}
         </span>
-        <span className={styles.cardText}>Si este servidor se apaga, Custos no puede avisarte</span>
+        <span className={styles.cardText}>{t('nav.noHeartbeatText')}</span>
         <NavLink to="/alertas" className={styles.cardLink}>
-          Configurar
+          {t('nav.configure')}
         </NavLink>
       </div>
 
       <button type="button" className={styles.logout} onClick={() => void logout()}>
-        Cerrar sesión
+        {t('nav.logout')}
       </button>
+      <LangSwitch />
     </nav>
   )
 }
@@ -85,10 +88,10 @@ export function Sidebar() {
 function HostBlock() {
   const { data, isError } = useHost()
 
-  const name = isError ? 'Sin datos' : (data?.hostname ?? '—')
+  const name = isError ? t('nav.noData') : (data?.hostname ?? '—')
   const known = data && !isError
   const meta = known
-    ? [data.os, data.uptime_seconds > 0 ? `arriba ${formatUptime(data.uptime_seconds)}` : '']
+    ? [data.os, data.uptime_seconds > 0 ? t('nav.uptime', { v: formatUptime(data.uptime_seconds) }) : '']
         .filter(Boolean)
         .join(' · ')
     : ''

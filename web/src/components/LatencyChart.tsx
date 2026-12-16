@@ -3,6 +3,7 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import type { LatencyPoint } from '../api/monitors'
 import { formatMs } from '../lib/format'
+import { t } from '../i18n'
 
 const HEIGHT = 240
 const BUCKET_S = 15 * 60
@@ -96,5 +97,5 @@ export function LatencyChart({ points }: { points: LatencyPoint[] }) {
     }
   }, [points])
 
-  return <div ref={host} role="img" aria-label="Tiempo de respuesta de las últimas 24 horas" style={{ minHeight: HEIGHT }} />
+  return <div ref={host} role="img" aria-label={t('chart.latencyLabel')} style={{ minHeight: HEIGHT }} />
 }

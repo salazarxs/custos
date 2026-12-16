@@ -3,10 +3,12 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
 	"custos/internal/auth"
+	"custos/internal/coded"
 	"custos/internal/hostinfo"
 	"custos/internal/metrics"
 )
@@ -57,7 +59,7 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("GET /api/logs/stream", s.requireAuth(http.HandlerFunc(s.streamLogs)))
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "No encontrado")
+		writeError(w, http.StatusNotFound, "not_found", "No encontrado")
 	})
 	mux.Handle("/", d.Web)
 
@@ -70,14 +72,33 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+// writeError responde el mensaje en español y un código estable con el que la interfaz lo traduce.
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeCoded(w, status, &coded.Error{Code: code, Msg: message})
+}
+
+func writeCoded(w http.ResponseWriter, status int, e *coded.Error) {
+	body := map[string]any{"error": e.Msg, "code": e.Code}
+	if e.Params != nil {
+		body["params"] = e.Params
+	}
+	writeJSON(w, status, body)
+}
+
+// writeCodedErr responde el *coded.Error que envuelve err; si no hay ninguno, es un fallo interno.
+func writeCodedErr(w http.ResponseWriter, r *http.Request, status int, err error) {
+	var e *coded.Error
+	if !errors.As(err, &e) {
+		serverError(w, r, err)
+		return
+	}
+	writeCoded(w, status, e)
 }
 
 // serverError registra el detalle y responde sin filtrarlo.
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	slog.Error("error interno", "ruta", r.URL.Path, "error", err)
-	writeError(w, http.StatusInternalServerError, "Error interno")
+	writeError(w, http.StatusInternalServerError, "internal", "Error interno")
 }
 
 func (s *server) monitorRoutes(mux *http.ServeMux) {

@@ -2,6 +2,7 @@ import { ApiError } from '../../api/client'
 import type { TestResult } from '../../api/monitors'
 import { formatMs } from '../../lib/format'
 import styles from './shared.module.css'
+import { apiErrorText, t } from '../../i18n'
 
 type Props = {
   result?: TestResult
@@ -11,11 +12,11 @@ type Props = {
 
 /** Resultado de "Probar ahora": veredicto, desglose de tiempos y respuesta cruda. */
 export function TestPanel({ result, pending, error }: Props) {
-  if (pending) return <p className={`${styles.subtitle} mono`}>Probando…</p>
+  if (pending) return <p className={`${styles.subtitle} mono`}>{t('test.pending')}</p>
   if (error) {
     return (
       <p role="alert" className={styles.error}>
-        {error instanceof ApiError ? error.message : 'No se pudo hacer la prueba'}
+        {error instanceof ApiError ? apiErrorText(error) : t('test.failed')}
       </p>
     )
   }
@@ -34,14 +35,14 @@ export function TestPanel({ result, pending, error }: Props) {
             style={{ background: result.ok ? 'var(--up)' : 'var(--down)' }}
           />
           <span className="mono">{verdict}</span>
-          <span className={styles.srOnly}>{result.ok ? 'La prueba fue correcta' : 'La prueba falló'}</span>
+          <span className={styles.srOnly}>{result.ok ? t('test.ok') : t('test.ko')}</span>
         </span>
         {result.meta && <span className={`${styles.testMeta} mono`}>{result.meta}</span>}
       </div>
 
       {result.phases.length > 0 && (
         <div className={styles.phases}>
-          <h3 className={styles.cardTitle}>Desglose</h3>
+          <h3 className={styles.cardTitle}>{t('test.phases')}</h3>
           {result.phases.map((p, i) => (
             <div key={`${p.label}-${i}`} className={styles.phase}>
               <span>{p.label}</span>
@@ -62,7 +63,7 @@ export function TestPanel({ result, pending, error }: Props) {
 
       {result.raw && (
         <div className={styles.phases}>
-          <h3 className={styles.cardTitle}>Respuesta</h3>
+          <h3 className={styles.cardTitle}>{t('test.response')}</h3>
           <pre className={`${styles.raw} mono`}>{result.raw}</pre>
         </div>
       )}

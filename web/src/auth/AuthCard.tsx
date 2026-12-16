@@ -1,6 +1,8 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
 import { BrandIcon } from '../components/icons'
 import styles from './AuthCard.module.css'
+import { LangSwitch } from '../components/LangSwitch'
+import { t } from '../i18n'
 
 /** Tarjeta centrada sobre el fondo de la página: marco común de login, configuración inicial y avisos. */
 export function AuthCard({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
@@ -14,6 +16,7 @@ export function AuthCard({ title, description, children }: { title: string; desc
         <h1 className={styles.title}>{title}</h1>
         {description && <p className={styles.description}>{description}</p>}
         {children}
+        <LangSwitch />
       </div>
     </div>
   )
@@ -50,7 +53,7 @@ export function SubmitButton({ pending, children }: { pending: boolean; children
 export function Loading() {
   return (
     <div className={styles.page}>
-      <p className={styles.description}>Cargando…</p>
+      <p className={styles.description}>{t('common.loading')}</p>
     </div>
   )
 }

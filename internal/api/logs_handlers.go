@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"custos/internal/coded"
 	"custos/internal/docker"
 	"custos/internal/logs"
 )
@@ -45,12 +46,12 @@ type logEvent struct {
 func (s *server) streamLogs(w http.ResponseWriter, r *http.Request) {
 	names := r.URL.Query()["c"]
 	if len(names) == 0 || len(names) > maxLogContainers {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("Elige entre 1 y %d contenedores", maxLogContainers))
+		writeCoded(w, http.StatusBadRequest, &coded.Error{Code: "too_many_containers", Msg: fmt.Sprintf("Elige entre 1 y %d contenedores", maxLogContainers), Params: map[string]any{"max": maxLogContainers}})
 		return
 	}
 	for _, n := range names {
 		if !containerName.MatchString(n) {
-			writeError(w, http.StatusBadRequest, "Nombre de contenedor no válido")
+			writeError(w, http.StatusBadRequest, "invalid_container_name", "Nombre de contenedor no válido")
 			return
 		}
 	}

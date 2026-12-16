@@ -1,11 +1,13 @@
-// Formato numérico en español: coma decimal y un espacio de no separación (U+00A0) antes de la unidad,
+import { locale, t } from '../i18n'
+
+// Formato numérico según el idioma (en es: coma decimal) y un espacio de no separación (U+00A0) antes de la unidad,
 // para que "99,41 %" no se parta en dos líneas.
 
 const NBSP = ' '
 
 /** 99.41 → "99,41"; sin ceros finales: 100 → "100". */
 export function formatNumber(n: number, maxDecimals = 2): string {
-  return new Intl.NumberFormat('es-ES', {
+  return new Intl.NumberFormat(locale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxDecimals,
   }).format(n)
@@ -21,7 +23,7 @@ export function formatUptime(seconds: number): string {
   if (seconds >= 86_400) return `${Math.floor(seconds / 86_400)}${NBSP}d`
   if (seconds >= 3_600) return `${Math.floor(seconds / 3_600)}${NBSP}h`
   if (seconds >= 60) return `${Math.floor(seconds / 60)}${NBSP}min`
-  return 'menos de 1 min'
+  return t('time.underMinute')
 }
 
 /** Tiempo de respuesta: 38 → "38 ms", 0,4 → "<1 ms", 1 240 → "1,2 s". */
@@ -44,16 +46,20 @@ export function daysUntil(iso: string, now: Date = new Date()): number {
   return Math.floor((new Date(iso).getTime() - now.getTime()) / 86_400_000)
 }
 
+function ago(v: string): string {
+  return t('time.ago', { v })
+}
+
 /** "hace 4 s", "hace 6 min", "hace 3 h", "hace 2 d". */
 export function formatRelative(iso: string, now: Date = new Date()): string {
   const s = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 1000))
-  if (s < 60) return `hace${NBSP}${s}${NBSP}s`
-  if (s < 3_600) return `hace${NBSP}${Math.floor(s / 60)}${NBSP}min`
-  if (s < 86_400) return `hace${NBSP}${Math.floor(s / 3_600)}${NBSP}h`
-  return `hace${NBSP}${Math.floor(s / 86_400)}${NBSP}d`
+  if (s < 60) return ago(`${s}${NBSP}s`)
+  if (s < 3_600) return ago(`${Math.floor(s / 60)}${NBSP}min`)
+  if (s < 86_400) return ago(`${Math.floor(s / 3_600)}${NBSP}h`)
+  return ago(`${Math.floor(s / 86_400)}${NBSP}d`)
 }
 
-const hhmm = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false })
+const hhmm = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
 
 function startOfDay(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
@@ -61,11 +67,11 @@ function startOfDay(d: Date): number {
 
 /** Hora de un evento: "12:35" si es de hoy, "ayer 22:18" si es de ayer y "hace 30 d" si es más viejo. */
 export function formatEventTime(iso: string, now: Date = new Date()): string {
-  const t = new Date(iso)
-  const daysAgo = Math.round((startOfDay(now) - startOfDay(t)) / 86_400_000)
-  if (daysAgo <= 0) return hhmm.format(t)
-  if (daysAgo === 1) return `ayer ${hhmm.format(t)}`
-  return `hace${NBSP}${daysAgo}${NBSP}d`
+  const at = new Date(iso)
+  const daysAgo = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000)
+  if (daysAgo <= 0) return hhmm.format(at)
+  if (daysAgo === 1) return t('time.yesterday', { v: hhmm.format(at) })
+  return ago(`${daysAgo}${NBSP}d`)
 }
 
 const KIB = 1024
@@ -99,7 +105,7 @@ export function formatBytesPair(used: number, total: number): string {
     total >= KIB ** 4 ? [KIB ** 4, 'TB'] : total >= KIB ** 3 ? [KIB ** 3, 'GB'] : [KIB ** 2, 'MB']
   const decimals = unit === 'MB' ? 0 : 1
   // es-ES no agrupa los miles de cuatro cifras: 1000 queda "1000", como en el mockup.
-  return `${formatNumber(used / div, decimals)} de ${formatNumber(total / div, decimals)}${NBSP}${unit}`
+  return t('format.ofTotal', { used: formatNumber(used / div, decimals), total: `${formatNumber(total / div, decimals)}${NBSP}${unit}` })
 }
 
 /** 54.4 → "54 °C". */

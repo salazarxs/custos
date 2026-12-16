@@ -41,6 +41,8 @@ func (r Runner) Run(ctx context.Context, cfg Config) (res Result) {
 		return checkHTTP(ctx, cfg)
 	case KindTCP:
 		return checkTCP(ctx, cfg)
+	case KindGRPC:
+		return checkGRPC(ctx, cfg)
 	case KindPing:
 		return checkPing(ctx, cfg)
 	case KindDNS:

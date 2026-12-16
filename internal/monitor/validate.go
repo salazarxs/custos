@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"custos/internal/coded"
 )
 
 const (
@@ -18,6 +20,7 @@ const (
 	DefaultInterval = 60
 	DefaultTimeout  = 10
 	DefaultRetries  = 3
+	DefaultRecover  = 1
 	DefaultSlowMS   = 500
 	DefaultCodes    = "200–299"
 	DefaultCertDays = 14
@@ -26,10 +29,16 @@ const (
 var (
 	hostRe      = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,253}$`)
 	containerRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+	serviceRe   = regexp.MustCompile(`^[A-Za-z0-9._/-]{0,200}$`)
 )
 
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
+// invalid admite como mucho un valor en el mensaje; viaja como parámetro "n".
+func invalid(code, format string, args ...any) error {
+	e := coded.New(code, fmt.Sprintf(format, args...))
+	if len(args) == 1 {
+		e.Params = map[string]any{"n": args[0]}
+	}
+	return fmt.Errorf("%w: %w", ErrInvalid, e)
 }
 
 // Normalize rellena los valores por defecto, deja solo las opciones que aplican al tipo y valida.
@@ -37,10 +46,10 @@ func invalid(format string, args ...any) error {
 func (c *Config) Normalize() error {
 	c.Name = strings.TrimSpace(c.Name)
 	if c.Name == "" {
-		return invalid("Ponle un nombre al monitor")
+		return invalid("name_required", "Ponle un nombre al monitor")
 	}
 	if len([]rune(c.Name)) > 80 {
-		return invalid("El nombre admite hasta 80 caracteres")
+		return invalid("name_too_long", "El nombre admite hasta 80 caracteres")
 	}
 
 	if c.IntervalS == 0 {
@@ -52,20 +61,25 @@ func (c *Config) Normalize() error {
 	if c.Retries == 0 {
 		c.Retries = DefaultRetries
 	}
+	if c.RecoverAfter == 0 {
+		c.RecoverAfter = DefaultRecover
+	}
 	if c.SlowMS == 0 {
 		c.SlowMS = DefaultSlowMS
 	}
 	switch {
 	case c.IntervalS < MinInterval || c.IntervalS > MaxInterval:
-		return invalid("El intervalo debe estar entre %d s y 24 h", MinInterval)
+		return invalid("interval_range", "El intervalo debe estar entre %d s y 24 h", MinInterval)
 	case c.TimeoutS < 1 || c.TimeoutS > MaxTimeout:
-		return invalid("El timeout debe estar entre 1 y %d s", MaxTimeout)
+		return invalid("timeout_range", "El timeout debe estar entre 1 y %d s", MaxTimeout)
 	case c.TimeoutS >= c.IntervalS:
-		return invalid("El timeout debe ser menor que el intervalo")
+		return invalid("timeout_over_interval", "El timeout debe ser menor que el intervalo")
 	case c.Retries < 1 || c.Retries > MaxRetries:
-		return invalid("Los reintentos deben estar entre 1 y %d", MaxRetries)
+		return invalid("retries_range", "Los reintentos deben estar entre 1 y %d", MaxRetries)
+	case c.RecoverAfter < 1 || c.RecoverAfter > MaxRetries:
+		return invalid("recover_range", "Los éxitos para recuperarse deben estar entre 1 y %d", MaxRetries)
 	case c.SlowMS < 1:
-		return invalid("El umbral de lentitud no es válido")
+		return invalid("invalid_slow", "El umbral de lentitud no es válido")
 	}
 
 	c.Target = strings.TrimSpace(c.Target)
@@ -77,16 +91,18 @@ func (c *Config) Normalize() error {
 		err = c.normalizeHTTP(s)
 	case KindTCP:
 		err = c.normalizeTCP()
+	case KindGRPC:
+		err = c.normalizeGRPC(s)
 	case KindPing:
 		err = c.normalizePing()
 	case KindDNS:
 		err = c.normalizeDNS(s)
 	case KindDocker:
 		if !containerRe.MatchString(c.Target) {
-			err = invalid("Escribe el nombre o el ID del contenedor")
+			err = invalid("container_required", "Escribe el nombre o el ID del contenedor")
 		}
 	default:
-		err = invalid("Tipo de monitor desconocido")
+		err = invalid("unknown_kind", "Tipo de monitor desconocido")
 	}
 	return err
 }
@@ -94,7 +110,7 @@ func (c *Config) Normalize() error {
 func (c *Config) normalizeHTTP(s Settings) error {
 	u, err := url.Parse(c.Target)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return invalid("La URL debe empezar por http:// o https:// e incluir un servidor")
+		return invalid("invalid_url", "La URL debe empezar por http:// o https:// e incluir un servidor")
 	}
 	s.Method = strings.ToUpper(strings.TrimSpace(s.Method))
 	switch s.Method {
@@ -102,7 +118,7 @@ func (c *Config) normalizeHTTP(s Settings) error {
 		s.Method = "GET"
 	case "GET", "HEAD", "POST":
 	default:
-		return invalid("El método debe ser GET, HEAD o POST")
+		return invalid("invalid_method", "El método debe ser GET, HEAD o POST")
 	}
 
 	if strings.TrimSpace(s.AcceptedCodes) == "" {
@@ -116,14 +132,14 @@ func (c *Config) normalizeHTTP(s Settings) error {
 
 	s.Keyword = strings.TrimSpace(s.Keyword)
 	if len([]rune(s.Keyword)) > 200 {
-		return invalid("La palabra clave admite hasta 200 caracteres")
+		return invalid("keyword_too_long", "La palabra clave admite hasta 200 caracteres")
 	}
 	if s.Keyword != "" && s.Method == "HEAD" {
-		return invalid("Con HEAD no hay cuerpo donde buscar la palabra clave")
+		return invalid("keyword_with_head", "Con HEAD no hay cuerpo donde buscar la palabra clave")
 	}
 
 	if s.CertWarnDays < 0 || s.CertWarnDays > 365 {
-		return invalid("Los días de aviso del certificado deben estar entre 0 y 365")
+		return invalid("invalid_cert_days", "Los días de aviso del certificado deben estar entre 0 y 365")
 	}
 	if u.Scheme != "https" {
 		s.CertWarnDays = 0
@@ -140,27 +156,46 @@ func (c *Config) normalizeHTTP(s Settings) error {
 func (c *Config) normalizeTCP() error {
 	host, port, err := net.SplitHostPort(c.Target)
 	if err != nil || host == "" {
-		return invalid("Escribe el destino como servidor:puerto, por ejemplo 192.168.1.10:25565")
+		return invalid("invalid_tcp_target", "Escribe el destino como servidor:puerto, por ejemplo 192.168.1.10:25565")
 	}
 	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
-		return invalid("El puerto debe estar entre 1 y 65535")
+		return invalid("invalid_port", "El puerto debe estar entre 1 y 65535")
 	}
 	if !hostRe.MatchString(host) {
-		return invalid("El servidor no es válido")
+		return invalid("invalid_host", "El servidor no es válido")
 	}
+	return nil
+}
+
+func (c *Config) normalizeGRPC(s Settings) error {
+	if err := c.normalizeTCP(); err != nil {
+		return err
+	}
+	service := strings.TrimSpace(s.GRPCService)
+	if !serviceRe.MatchString(service) {
+		return invalid("invalid_grpc_service", "El nombre del servicio gRPC no es válido")
+	}
+	c.Settings = Settings{GRPCService: service, GRPCTLS: s.GRPCTLS}
+	if !s.GRPCTLS {
+		return nil
+	}
+	if s.CertWarnDays < 0 || s.CertWarnDays > 365 {
+		return invalid("invalid_cert_days", "Los días de aviso del certificado deben estar entre 0 y 365")
+	}
+	c.Settings.IgnoreTLS, c.Settings.CertWarnDays = s.IgnoreTLS, s.CertWarnDays
 	return nil
 }
 
 func (c *Config) normalizePing() error {
 	if !hostRe.MatchString(c.Target) {
-		return invalid("Escribe un nombre de servidor o una IP")
+		return invalid("invalid_ping_target", "Escribe un nombre de servidor o una IP")
 	}
 	return nil
 }
 
 func (c *Config) normalizeDNS(s Settings) error {
 	if !hostRe.MatchString(c.Target) || strings.Contains(c.Target, ":") {
-		return invalid("Escribe el nombre que se va a resolver, por ejemplo casa.lan")
+		return invalid("invalid_dns_name", "Escribe el nombre que se va a resolver, por ejemplo casa.lan")
 	}
 	s.RecordType = strings.ToUpper(strings.TrimSpace(s.RecordType))
 	switch s.RecordType {
@@ -168,7 +203,7 @@ func (c *Config) normalizeDNS(s Settings) error {
 		s.RecordType = "A"
 	case "A", "AAAA", "CNAME", "TXT":
 	default:
-		return invalid("El registro debe ser A, AAAA, CNAME o TXT")
+		return invalid("invalid_record_type", "El registro debe ser A, AAAA, CNAME o TXT")
 	}
 
 	server := strings.TrimSpace(s.DNSServer)
@@ -178,13 +213,13 @@ func (c *Config) normalizeDNS(s Settings) error {
 			host, port = strings.Trim(server, "[]"), "53"
 		}
 		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || !hostRe.MatchString(host) {
-			return invalid("El servidor DNS no es válido (usa host o host:puerto)")
+			return invalid("invalid_dns_server", "El servidor DNS no es válido (usa host o host:puerto)")
 		}
 		server = net.JoinHostPort(host, port)
 	}
 	s.Expected = strings.TrimSpace(s.Expected)
 	if len(s.Expected) > 255 {
-		return invalid("La respuesta esperada es demasiado larga")
+		return invalid("expected_too_long", "La respuesta esperada es demasiado larga")
 	}
 	c.Settings = Settings{DNSServer: server, RecordType: s.RecordType, Expected: s.Expected}
 	return nil
@@ -209,12 +244,12 @@ func ParseCodes(s string) ([]codeRange, error) {
 			hi, err2 = strconv.Atoi(strings.TrimSpace(hiS))
 		}
 		if err1 != nil || err2 != nil || lo < 100 || hi > 599 || lo > hi {
-			return nil, invalid("Los códigos aceptados no son válidos (ejemplo: 200–299, 301)")
+			return nil, invalid("invalid_codes", "Los códigos aceptados no son válidos (ejemplo: 200–299, 301)")
 		}
 		out = append(out, codeRange{lo, hi})
 	}
 	if len(out) == 0 {
-		return nil, invalid("Indica al menos un código aceptado")
+		return nil, invalid("codes_required", "Indica al menos un código aceptado")
 	}
 	return out, nil
 }

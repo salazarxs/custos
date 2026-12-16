@@ -1,0 +1,21 @@
+.group {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.button[aria-pressed='true'] {
+  background: var(--bg-raised);
+  color: var(--text);
+}

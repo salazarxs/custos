@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
+import { apiErrorText, t } from '../i18n'
 
-/** Error de validación del propio formulario: su mensaje (en español) se muestra tal cual. */
+/** Error de validación del propio formulario: su mensaje ya viene traducido. */
 export class FormValidationError extends Error {
   constructor(message: string) {
     super(message)
@@ -25,9 +26,11 @@ export function useAction(run: () => Promise<void>) {
       await run()
     } catch (err) {
       setError(
-        err instanceof ApiError || err instanceof FormValidationError
-          ? err.message
-          : 'No se pudo conectar con Custos',
+        err instanceof ApiError
+          ? apiErrorText(err)
+          : err instanceof FormValidationError
+            ? err.message
+            : t('errors.network'),
       )
     } finally {
       setPending(false)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -428,5 +429,61 @@ func TestDescribeErrorTimeouts(t *testing.T) {
 	}
 	if got := describeError(errors.New("raro\x00\x1b[31m"), 3); strings.ContainsAny(got, "\x00\x1b") {
 		t.Errorf("got %q, debe limpiar caracteres de control", got)
+	}
+}
+
+// grpcServer imita grpc.health.v1: responde el estado dado, o solo el código de error si no es "0".
+func grpcServer(t *testing.T, useTLS bool, code string, status byte) Config {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.ProtoMajor != 2 || r.URL.Path != "/grpc.health.v1.Health/Check" || string(body) != "\x00\x00\x00\x00\x05\x0a\x03api" {
+			t.Errorf("petición: %s %s %q", r.Proto, r.URL.Path, body)
+		}
+		w.Header().Set("Content-Type", "application/grpc")
+		if code != "0" {
+			w.Header().Set("Grpc-Status", code)
+			return
+		}
+		w.Header().Set("Trailer", "Grpc-Status")
+		_, _ = w.Write([]byte{0, 0, 0, 0, 2, 0x08, status})
+		w.Header().Set("Grpc-Status", code)
+	}))
+	if useTLS {
+		srv.EnableHTTP2 = true
+		srv.StartTLS()
+	} else {
+		srv.Config.Protocols = new(http.Protocols)
+		srv.Config.Protocols.SetUnencryptedHTTP2(true)
+		srv.Start()
+	}
+	t.Cleanup(srv.Close)
+	return Config{Name: "g", Kind: KindGRPC, Target: srv.Listener.Addr().String(), TimeoutS: 5,
+		Settings: Settings{GRPCService: "api", GRPCTLS: useTLS, IgnoreTLS: useTLS}}
+}
+
+func TestGRPC(t *testing.T) {
+	for name, tc := range map[string]struct {
+		tls     bool
+		code    string
+		status  byte
+		ok      bool
+		message string
+	}{
+		"serving":          {code: "0", status: 1, ok: true, message: "SERVING"},
+		"serving con tls":  {tls: true, code: "0", status: 1, ok: true, message: "SERVING"},
+		"no serving":       {code: "0", status: 2, message: "NOT_SERVING"},
+		"sin health":       {code: "12", message: "el servidor no implementa grpc.health.v1"},
+		"error cualquiera": {code: "14", message: "gRPC status 14: "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := run(grpcServer(t, tc.tls, tc.code, tc.status))
+			if res.OK != tc.ok || res.Message != tc.message {
+				t.Fatalf("resultado = %+v", res)
+			}
+			if (res.CertExpires != nil) != tc.tls {
+				t.Errorf("certificado = %v", res.CertExpires)
+			}
+		})
 	}
 }

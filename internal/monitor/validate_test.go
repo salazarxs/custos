@@ -45,6 +45,9 @@ func TestNormalizeRejects(t *testing.T) {
 		"timeout enorme":       {Name: "a", Kind: KindTCP, Target: "a:1", IntervalS: 600, TimeoutS: 61},
 		"reintentos negativos": {Name: "a", Kind: KindTCP, Target: "a:1", Retries: -1},
 		"reintentos de más":    {Name: "a", Kind: KindTCP, Target: "a:1", Retries: 11},
+		"recuperación de más":  {Name: "a", Kind: KindTCP, Target: "a:1", RecoverAfter: 11},
+		"grpc sin puerto":      valid(KindGRPC, "host"),
+		"grpc servicio raro":   {Name: "a", Kind: KindGRPC, Target: "a:1", Settings: Settings{GRPCService: "a b"}},
 		"slow negativo":        {Name: "a", Kind: KindTCP, Target: "a:1", SlowMS: -5},
 	}
 	for name, c := range cases {

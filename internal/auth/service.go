@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"custos/internal/coded"
 	"custos/internal/store"
 )
 
@@ -13,8 +14,8 @@ import (
 const SessionTTL = 30 * 24 * time.Hour
 
 var (
-	ErrBadCredentials  = errors.New("Usuario o contraseña incorrectos")
-	ErrUnauthenticated = errors.New("No has iniciado sesión")
+	ErrBadCredentials  = coded.New("bad_credentials", "Usuario o contraseña incorrectos")
+	ErrUnauthenticated = coded.New("unauthenticated", "No has iniciado sesión")
 )
 
 // dummyHash se verifica cuando el usuario no existe, para que el tiempo de respuesta

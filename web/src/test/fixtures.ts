@@ -15,6 +15,7 @@ export function monitor(over: Partial<Monitor> = {}): Monitor {
     interval_s: 60,
     timeout_s: 10,
     retries: 3,
+    recover_after: 1,
     slow_ms: 500,
     paused: false,
     status: 'up',

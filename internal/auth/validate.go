@@ -1,16 +1,17 @@
 package auth
 
 import (
-	"errors"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"custos/internal/coded"
 )
 
 // Los mensajes van directo a la interfaz, por eso están en español.
 var (
-	ErrInvalidUsername = errors.New("El usuario debe tener entre 3 y 32 caracteres: letras minúsculas, números, punto, guion y guion bajo")
-	ErrInvalidPassword = errors.New("La contraseña debe tener entre 8 y 128 caracteres")
+	ErrInvalidUsername = coded.New("invalid_username", "El usuario debe tener entre 3 y 32 caracteres: letras minúsculas, números, punto, guion y guion bajo")
+	ErrInvalidPassword = coded.New("invalid_password", "La contraseña debe tener entre 8 y 128 caracteres")
 )
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9._-]{3,32}$`)

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 
-export type Kind = 'http' | 'tcp' | 'ping' | 'dns' | 'docker'
+export type Kind = 'http' | 'tcp' | 'ping' | 'dns' | 'docker' | 'grpc'
 
 /** unknown = todavía sin chequeos; paused lo calcula el servidor a partir de `paused`. */
 export type Status = 'up' | 'slow' | 'pending' | 'down' | 'paused' | 'unknown'
@@ -18,6 +18,8 @@ export type Settings = {
   dns_server?: string
   record_type?: string
   expected?: string
+  grpc_service?: string
+  grpc_tls?: boolean
 }
 
 /** Lo que se envía al crear, editar o probar un monitor. */
@@ -29,6 +31,7 @@ export type MonitorConfig = {
   interval_s: number
   timeout_s: number
   retries: number
+  recover_after: number
   slow_ms: number
 }
 

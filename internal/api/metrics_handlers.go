@@ -80,7 +80,7 @@ type hostMetricsView struct {
 func (s *server) hostMetrics(w http.ResponseWriter, r *http.Request) {
 	rng, ok := store.ParseRange(r.URL.Query().Get("range"))
 	if !ok {
-		writeError(w, http.StatusBadRequest, "Rango no válido: usa 1h, 24h, 7d o 30d")
+		writeError(w, http.StatusBadRequest, "invalid_range", "Rango no válido: usa 1h, 24h, 7d o 30d")
 		return
 	}
 	now := time.Now()
@@ -181,7 +181,7 @@ type containerHistoryView struct {
 func (s *server) containerHistory(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if name == "" || len(name) > 255 {
-		writeError(w, http.StatusNotFound, "No encontrado")
+		writeError(w, http.StatusNotFound, "not_found", "No encontrado")
 		return
 	}
 	now := time.Now()
@@ -196,7 +196,7 @@ func (s *server) containerHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(mem) == 0 && len(cpu) == 0 {
-		writeError(w, http.StatusNotFound, "No hay métricas de ese contenedor")
+		writeError(w, http.StatusNotFound, "no_container_metrics", "No hay métricas de ese contenedor")
 		return
 	}
 	v := containerHistoryView{

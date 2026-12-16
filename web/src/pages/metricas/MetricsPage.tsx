@@ -27,21 +27,22 @@ import {
 } from '../../lib/format'
 import shared from '../monitores/shared.module.css'
 import styles from './MetricsPage.module.css'
+import { apiErrorText, t } from '../../i18n'
 
 const RANGES: { id: RangeId; label: string; phrase: string }[] = [
-  { id: '1h', label: '1 h', phrase: 'la última hora' },
-  { id: '24h', label: '24 h', phrase: 'las últimas 24 horas' },
-  { id: '7d', label: '7 d', phrase: 'los últimos 7 días' },
-  { id: '30d', label: '30 d', phrase: 'los últimos 30 días' },
+  { id: '1h', label: '1 h', phrase: t('metrics.lastHour') },
+  { id: '24h', label: '24 h', phrase: t('metrics.last24h') },
+  { id: '7d', label: '7 d', phrase: t('metrics.last7d') },
+  { id: '30d', label: '30 d', phrase: t('metrics.last30d') },
 ]
 
 type Tab = 'cpu' | 'mem' | 'net' | 'disk'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'cpu', label: 'CPU' },
-  { id: 'mem', label: 'Memoria' },
-  { id: 'net', label: 'Red' },
-  { id: 'disk', label: 'Disco I/O' },
+  { id: 'mem', label: t('metrics.memory') },
+  { id: 'net', label: t('metrics.network') },
+  { id: 'disk', label: t('metrics.diskIO') },
 ]
 
 // Los mismos valores que tokens.css: el canvas no lee variables CSS.
@@ -61,7 +62,7 @@ const MEM_WARN = 0.9
 const RESTART_WINDOW_MIN = 10
 
 function errorText(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback
+  return error instanceof ApiError ? apiErrorText(error) : fallback
 }
 
 export function MetricsPage() {
@@ -72,16 +73,16 @@ export function MetricsPage() {
 
   const hardware = [host.data?.hostname, info?.cpu_model, info && info.mem_total > 0 ? formatBytes(info.mem_total) : '']
     .filter(Boolean)
-    .concat(info ? [`muestra cada ${info.interval_s} s`] : [])
+    .concat(info ? [t('metrics.sample', { n: info.interval_s })] : [])
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <div className={styles.headerText}>
-          <h1 className={shared.title}>Métricas</h1>
+          <h1 className={shared.title}>{t('nav.metrics')}</h1>
           <p className={`${shared.subtitle} mono`}>{hardware.join(' · ') || ' '}</p>
         </div>
-        <div role="group" aria-label="Rango de tiempo" className={styles.range}>
+        <div role="group" aria-label={t('metrics.range')} className={styles.range}>
           {RANGES.map((r) => (
             <button
               key={r.id}
@@ -100,7 +101,7 @@ export function MetricsPage() {
         range={range}
         data={metrics.data}
         loading={metrics.isPending}
-        error={metrics.isError ? errorText(metrics.error, 'No se pudieron cargar las métricas') : null}
+        error={metrics.isError ? errorText(metrics.error, t('metrics.loadError')) : null}
       />
 
       <div className={styles.lower}>
@@ -129,13 +130,13 @@ function HostCard({ range, data, loading, error }: { range: RangeId; data?: Host
     const line = (label: string, values: number[], color: string, fill?: string): ChartSeries => ({ label, values, color, fill })
     switch (tab) {
       case 'cpu':
-        return { series: [line('CPU', series.cpu, ACCENT, FILL)], format: (v: number) => formatPercent(v, 0), yMax: 100, limit: CPU_WARN, limitLabel: `aviso ${formatPercent(CPU_WARN, 0)} sostenido 5 min` }
+        return { series: [line('CPU', series.cpu, ACCENT, FILL)], format: (v: number) => formatPercent(v, 0), yMax: 100, limit: CPU_WARN, limitLabel: t('metrics.warnSustained', { v: formatPercent(CPU_WARN, 0) }) }
       case 'mem':
-        return { series: [line('Memoria', series.mem, ACCENT, FILL)], format: formatBytes, yMax: memTotal, limit: memTotal && memTotal * MEM_WARN, limitLabel: `aviso ${formatPercent(MEM_WARN * 100, 0)}` }
+        return { series: [line(t('metrics.memory'), series.mem, ACCENT, FILL)], format: formatBytes, yMax: memTotal, limit: memTotal && memTotal * MEM_WARN, limitLabel: t('metrics.warnAt', { v: formatPercent(MEM_WARN * 100, 0) }) }
       case 'net':
-        return { series: [line('Entrada', series.net_rx, ACCENT), line('Salida', series.net_tx, SECONDARY)], format: formatRate, yMax: undefined }
+        return { series: [line(t('metrics.in'), series.net_rx, ACCENT), line(t('metrics.out'), series.net_tx, SECONDARY)], format: formatRate, yMax: undefined }
       case 'disk':
-        return { series: [line('Lectura', series.disk_read, ACCENT), line('Escritura', series.disk_write, SECONDARY)], format: formatRate, yMax: undefined }
+        return { series: [line(t('metrics.read'), series.disk_read, ACCENT), line(t('metrics.write'), series.disk_write, SECONDARY)], format: formatRate, yMax: undefined }
     }
   }, [series, tab, memTotal])
 
@@ -149,10 +150,10 @@ function HostCard({ range, data, loading, error }: { range: RangeId; data?: Host
         <h2 id="h-host" className={styles.cardTitle}>
           Host
         </h2>
-        <div role="tablist" aria-label="Métrica del gráfico" className={styles.tabs}>
-          {TABS.map((t) => (
-            <button key={t.id} type="button" role="tab" className={styles.tab} aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
-              {t.label}
+        <div role="tablist" aria-label={t('metrics.chartTabs')} className={styles.tabs}>
+          {TABS.map((x) => (
+            <button key={x.id} type="button" role="tab" className={styles.tab} aria-selected={tab === x.id} onClick={() => setTab(x.id)}>
+              {x.label}
             </button>
           ))}
         </div>
@@ -163,7 +164,7 @@ function HostCard({ range, data, loading, error }: { range: RangeId; data?: Host
           {error}
         </p>
       )}
-      {loading && <p className={styles.loading}>Cargando métricas…</p>}
+      {loading && <p className={styles.loading}>{t('metrics.loading')}</p>}
 
       {data && (
         <>
@@ -171,22 +172,22 @@ function HostCard({ range, data, loading, error }: { range: RangeId; data?: Host
             <Stat
               label="CPU"
               value={cur ? formatPercent(cur.cpu, 0) : '—'}
-              sub={cur && avg != null ? `${signed(Math.round(cur.cpu - avg))} pts vs promedio 24 h` : 'sin promedio todavía'}
+              sub={cur && avg != null ? t('metrics.vsAvg', { v: signed(Math.round(cur.cpu - avg)) }) : t('metrics.noAvg')}
             />
             <Stat
-              label="Carga 1 · 5 · 15 min"
+              label={t('metrics.load')}
               value={cur ? formatNumber(cur.load1, 2) : '—'}
-              sub={cur ? `${formatNumber(cur.load5, 2)} · ${formatNumber(cur.load15, 2)} · ${data.info.threads} hilos` : ' '}
+              sub={cur ? `${formatNumber(cur.load5, 2)} · ${formatNumber(cur.load15, 2)} · ${t('metrics.threads', { n: data.info.threads })}` : ' '}
             />
             <Stat
-              label="Temperatura CPU"
+              label={t('metrics.temp')}
               value={cur?.temp != null ? formatTemp(cur.temp) : '—'}
-              sub={tempMax != null ? `máx. 24 h ${formatTemp(tempMax)}` : 'sin sensor de temperatura'}
+              sub={tempMax != null ? t('metrics.tempMax', { v: formatTemp(tempMax) }) : t('metrics.noSensor')}
             />
             <Stat
-              label={data.info.net_iface ? `Red ${data.info.net_iface}` : 'Red'}
+              label={data.info.net_iface ? `${t('metrics.network')} ${data.info.net_iface}` : t('metrics.network')}
               value={cur ? formatRate(cur.net_rx) : '—'}
-              sub={cur ? `entrada · salida ${formatRate(cur.net_tx)}` : ' '}
+              sub={cur ? t('metrics.netSub', { v: formatRate(cur.net_tx) }) : ' '}
             />
           </dl>
 
@@ -199,10 +200,10 @@ function HostCard({ range, data, loading, error }: { range: RangeId; data?: Host
               yMax={chart.yMax}
               limit={chart.limit}
               limitLabel={chart.limitLabel}
-              label={`${TABS.find((t) => t.id === tab)!.label} de ${phrase}`}
+              label={t('metrics.chartLabel', { tab: TABS.find((x) => x.id === tab)!.label, range: phrase })}
             />
           ) : (
-            <p className={styles.empty}>Todavía no hay muestras: la primera llega en unos segundos.</p>
+            <p className={styles.empty}>{t('metrics.noSamples')}</p>
           )}
         </>
       )}
@@ -221,14 +222,14 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: string
 }
 
 const STATE: Record<string, { label: string; dot: string; text: string }> = {
-  running: { label: 'en ejecución', dot: 'var(--up)', text: 'var(--text-2)' },
-  restarting: { label: 'reiniciando', dot: 'var(--down)', text: 'var(--down-log)' },
-  paused: { label: 'en pausa', dot: 'var(--warn)', text: 'var(--warn)' },
-  exited: { label: 'detenido', dot: 'var(--text-muted)', text: 'var(--text-muted)' },
+  running: { label: t('state.running'), dot: 'var(--up)', text: 'var(--text-2)' },
+  restarting: { label: t('state.restarting'), dot: 'var(--down)', text: 'var(--down-log)' },
+  paused: { label: t('state.paused'), dot: 'var(--warn)', text: 'var(--warn)' },
+  exited: { label: t('state.stopped'), dot: 'var(--text-muted)', text: 'var(--text-muted)' },
 }
 
 function stateOf(state: string) {
-  return STATE[state] ?? { label: state === 'dead' || state === 'created' ? 'detenido' : state, dot: 'var(--text-muted)', text: 'var(--text-muted)' }
+  return STATE[state] ?? { label: state === 'dead' || state === 'created' ? t('state.stopped') : state, dot: 'var(--text-muted)', text: 'var(--text-muted)' }
 }
 
 function ContainersCard() {
@@ -241,24 +242,24 @@ function ContainersCard() {
     <section aria-labelledby="h-ct" className={styles.containers}>
       <div className={styles.containersHead}>
         <h2 id="h-ct" className={styles.cardTitle}>
-          Contenedores
+          {t('containers.title')}
         </h2>
-        {list.length > 0 && <span className={`${styles.hint} mono`}>{list.length} · elige uno para ver su historial</span>}
+        {list.length > 0 && <span className={`${styles.hint} mono`}>{t('containers.pickHint', { n: list.length })}</span>}
       </div>
 
-      {isPending && <p className={styles.empty}>Cargando contenedores…</p>}
+      {isPending && <p className={styles.empty}>{t('containers.loading')}</p>}
       {isError && (
         <p role="alert" className={styles.dockerError}>
-          {errorText(error, 'No se pudieron cargar los contenedores')}
+          {errorText(error, t('containers.loadError'))}
         </p>
       )}
       {data?.docker_error && (
         <p role="alert" className={styles.dockerError}>
-          Sin acceso a Docker: {data.docker_error}
+          {t('containers.noDocker', { v: data.docker_error })}
         </p>
       )}
       {data && !data.docker_error && list.length === 0 && (
-        <p className={styles.empty}>Todavía no hay contenedores que mostrar.</p>
+        <p className={styles.empty}>{t('containers.empty')}</p>
       )}
 
       {list.length > 0 && (
@@ -266,19 +267,19 @@ function ContainersCard() {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">Nombre</th>
-                <th scope="col">Estado</th>
+                <th scope="col">{t('containers.name')}</th>
+                <th scope="col">{t('containers.state')}</th>
                 <th scope="col" className={`${styles.num} ${styles.sorted}`}>
                   CPU ↓
                 </th>
                 <th scope="col" className={styles.num}>
-                  Memoria
+                  {t('metrics.memory')}
                 </th>
                 <th scope="col" className={styles.num}>
-                  Red ↓ / ↑
+                  {t('containers.net')}
                 </th>
                 <th scope="col" className={styles.num}>
-                  Reinicios
+                  {t('containers.restarts')}
                 </th>
               </tr>
             </thead>
@@ -319,7 +320,7 @@ function ContainerRow({ c, selected, onPick }: { c: ContainerMetric; selected: b
         {running ? (
           <>
             {formatBytes(c.mem)}
-            <span className={styles.limit}> / {c.mem_limit > 0 ? formatBytes(c.mem_limit) : 'sin límite'}</span>
+            <span className={styles.limit}> / {c.mem_limit > 0 ? formatBytes(c.mem_limit) : t('containers.noLimit')}</span>
           </>
         ) : (
           '—'
@@ -329,7 +330,7 @@ function ContainerRow({ c, selected, onPick }: { c: ContainerMetric; selected: b
         {running && c.net_rx !== null && c.net_tx !== null ? formatRatePair(c.net_rx, c.net_tx) : '—'}
       </td>
       <td className={`${styles.num} mono`} style={{ color: recent ? 'var(--down-log)' : 'var(--text-2)' }}>
-        {recent ? `${c.restarts_recent} en ${RESTART_WINDOW_MIN} min` : c.restarts}
+        {recent ? t('containers.recentRestarts', { n: c.restarts_recent, min: RESTART_WINDOW_MIN }) : c.restarts}
       </td>
     </tr>
   )
@@ -352,32 +353,32 @@ export function memoryLeak({ mem, restarts_7d }: ContainerHistory): { grown: num
 }
 
 function restartsText(n: number): string {
-  return `${n} ${n === 1 ? 'reinicio' : 'reinicios'}`
+  return n === 1 ? t('containers.restartOne') : t('containers.restartMany', { n })
 }
 
 function historyNote(c: ContainerMetric, history?: ContainerHistory): { text: string; warn: boolean; logs?: boolean } {
   if (c.restarts_recent > 0) {
-    return { text: `${restartsText(c.restarts_recent)} en ${RESTART_WINDOW_MIN} min`, warn: true, logs: true }
+    return { text: t('containers.restartsIn', { restarts: restartsText(c.restarts_recent), min: RESTART_WINDOW_MIN }), warn: true, logs: true }
   }
   if (c.state !== 'running') return { text: stateOf(c.state).label, warn: false }
   const leak = history && memoryLeak(history)
   if (leak) {
-    return { text: `memoria +${formatBytes(leak.grown)} en ${leak.days} d sin reinicios · posible fuga`, warn: true }
+    return { text: t('containers.leak', { v: formatBytes(leak.grown), d: leak.days }), warn: true }
   }
-  if (c.mem_limit === 0) return { text: 'sin límite de memoria configurado', warn: true }
+  if (c.mem_limit === 0) return { text: t('containers.noMemLimit'), warn: true }
   if (!history) return { text: '', warn: false }
   if (history.last_restart !== null) {
     const when = formatRelative(new Date(history.last_restart * 1000).toISOString())
     return { text: `${restartsText(history.restarts_7d)} ${when}`, warn: false }
   }
-  return { text: 'estable', warn: false }
+  return { text: t('containers.stable'), warn: false }
 }
 
 function History({ c }: { c: ContainerMetric }) {
   const { data, isPending, isError } = useContainerHistory(c.name)
   const note = historyNote(c, data)
   const memSeries = useMemo<ChartSeries[]>(
-    () => (data ? [{ label: 'Memoria', values: data.mem.v, color: ACCENT, fill: FILL }] : []),
+    () => (data ? [{ label: t('metrics.memory'), values: data.mem.v, color: ACCENT, fill: FILL }] : []),
     [data],
   )
   const cpuSeries = useMemo<ChartSeries[]>(
@@ -390,27 +391,27 @@ function History({ c }: { c: ContainerMetric }) {
     <div className={styles.history}>
       <div className={styles.historyHead}>
         <h3 className={styles.historyTitle}>
-          Historial de <span className="mono">{c.name}</span>
+          {t('containers.historyOf')} <span className="mono">{c.name}</span>
         </h3>
         <span className={`${styles.note} mono`} style={{ color: note.warn ? 'var(--warn)' : 'var(--text-muted)' }}>
           {note.text}
           {note.logs && (
             <>
               {' · '}
-              <Link to="/logs">ver logs</Link>
+              <Link to="/logs">{t('containers.seeLogs')}</Link>
             </>
           )}
         </span>
       </div>
 
-      {isPending && <p className={styles.loading}>Cargando historial…</p>}
-      {isError && <p className={styles.loading}>Todavía no hay historial de este contenedor.</p>}
+      {isPending && <p className={styles.loading}>{t('containers.historyLoading')}</p>}
+      {isError && <p className={styles.loading}>{t('containers.noHistory')}</p>}
       {data && (
         <div className={styles.mini}>
           <div className={styles.miniChart}>
             <div className={styles.miniHead}>
-              <span>Memoria · 7 d</span>
-              <span className="mono">{data.mem_limit > 0 ? `límite ${formatBytes(data.mem_limit)}` : 'límite sin configurar'}</span>
+              <span>{t('containers.mem7d')}</span>
+              <span className="mono">{data.mem_limit > 0 ? t('containers.limit', { v: formatBytes(data.mem_limit) }) : t('containers.limitUnset')}</span>
             </div>
             <MetricChart
               t={data.mem.t}
@@ -420,13 +421,13 @@ function History({ c }: { c: ContainerMetric }) {
               limit={data.mem_limit > 0 ? data.mem_limit : undefined}
               height={140}
               interactive={false}
-              label={`Memoria de ${c.name} en los últimos 7 días`}
+              label={t('containers.memLabel', { name: c.name })}
             />
           </div>
           <div className={styles.miniChart}>
             <div className={styles.miniHead}>
               <span>CPU · 24 h</span>
-              <span className="mono">{cpuMax !== null ? `máx. ${formatPercent(cpuMax, 1)}` : ''}</span>
+              <span className="mono">{cpuMax !== null ? t('containers.max', { v: formatPercent(cpuMax, 1) }) : ''}</span>
             </div>
             <MetricChart
               t={data.cpu.t}
@@ -435,7 +436,7 @@ function History({ c }: { c: ContainerMetric }) {
               format={(v) => formatPercent(v, 1)}
               height={140}
               interactive={false}
-              label={`CPU de ${c.name} en las últimas 24 horas`}
+              label={t('containers.cpuLabel', { name: c.name })}
             />
           </div>
         </div>
@@ -449,16 +450,16 @@ function DisksCard() {
   return (
     <section aria-labelledby="h-disk" className={styles.disks}>
       <h2 id="h-disk" className={styles.cardTitle}>
-        Discos
+        {t('disks.title')}
       </h2>
       {isError && (
         <p role="alert" className={shared.error}>
-          {errorText(error, 'No se pudieron leer los discos')}
+          {errorText(error, t('disks.loadError'))}
         </p>
       )}
-      {data?.length === 0 && <p className={styles.loading}>No se encontraron discos montados.</p>}
+      {data?.length === 0 && <p className={styles.loading}>{t('disks.none')}</p>}
       {data?.map((d) => <DiskRow key={d.device} d={d} />)}
-      <p className={styles.smart}>La salud física de los discos (SMART) queda fuera de este MVP</p>
+      <p className={styles.smart}>{t('disks.smart')}</p>
     </section>
   )
 }
@@ -480,7 +481,7 @@ function DiskRow({ d }: { d: Disk }) {
       </div>
       <span className={`${styles.diskMeta} mono`}>
         {formatBytesPair(d.used, d.total)}
-        {warn ? ` · aviso desde ${formatPercent(DISK_WARN, 0)}` : ''}
+        {warn ? ` · ${t('disks.warnFrom', { v: formatPercent(DISK_WARN, 0) })}` : ''}
       </span>
     </div>
   )

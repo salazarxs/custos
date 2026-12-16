@@ -18,8 +18,8 @@ const (
 	secondsPerDay  = 86400
 )
 
-const monitorColumns = `id, name, kind, target, settings, interval_s, timeout_s, retries, slow_ms, paused,
-	status, fail_streak, status_since, last_check_at, last_latency_ms, last_message, cert_expires_at, cert_warn`
+const monitorColumns = `id, name, kind, target, settings, interval_s, timeout_s, retries, recover_after, slow_ms, paused,
+	status, fail_streak, ok_streak, status_since, last_check_at, last_latency_ms, last_message, cert_expires_at, cert_warn`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -30,8 +30,8 @@ func scanMonitor(row scanner) (monitor.Monitor, error) {
 		paused, certWarn              int
 		since, lastCheck, certExpires int64
 	)
-	err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Target, &settings, &m.IntervalS, &m.TimeoutS, &m.Retries, &m.SlowMS, &paused,
-		&m.State.Status, &m.State.FailStreak, &since, &lastCheck, &m.State.LastLatencyMS, &m.State.LastMessage, &certExpires, &certWarn)
+	err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Target, &settings, &m.IntervalS, &m.TimeoutS, &m.Retries, &m.RecoverAfter, &m.SlowMS, &paused,
+		&m.State.Status, &m.State.FailStreak, &m.State.OkStreak, &since, &lastCheck, &m.State.LastLatencyMS, &m.State.LastMessage, &certExpires, &certWarn)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return monitor.Monitor{}, ErrNotFound
@@ -74,9 +74,9 @@ func (s *Store) CreateMonitor(ctx context.Context, cfg monitor.Config) (monitor.
 	}
 	now := time.Now().Unix()
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO monitors (name, kind, target, settings, interval_s, timeout_s, retries, slow_ms, paused, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-		cfg.Name, cfg.Kind, cfg.Target, string(settings), cfg.IntervalS, cfg.TimeoutS, cfg.Retries, cfg.SlowMS, now, now)
+		`INSERT INTO monitors (name, kind, target, settings, interval_s, timeout_s, retries, recover_after, slow_ms, paused, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+		cfg.Name, cfg.Kind, cfg.Target, string(settings), cfg.IntervalS, cfg.TimeoutS, cfg.Retries, cfg.RecoverAfter, cfg.SlowMS, now, now)
 	if err != nil {
 		return monitor.Monitor{}, err
 	}
@@ -109,14 +109,14 @@ func (s *Store) UpdateMonitor(ctx context.Context, cfg monitor.Config) (monitor.
 		return monitor.Monitor{}, err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE monitors SET name = ?, kind = ?, target = ?, settings = ?, interval_s = ?, timeout_s = ?, retries = ?, slow_ms = ?, updated_at = ?
+		`UPDATE monitors SET name = ?, kind = ?, target = ?, settings = ?, interval_s = ?, timeout_s = ?, retries = ?, recover_after = ?, slow_ms = ?, updated_at = ?
 		 WHERE id = ?`,
-		cfg.Name, cfg.Kind, cfg.Target, string(settings), cfg.IntervalS, cfg.TimeoutS, cfg.Retries, cfg.SlowMS, time.Now().Unix(), cfg.ID); err != nil {
+		cfg.Name, cfg.Kind, cfg.Target, string(settings), cfg.IntervalS, cfg.TimeoutS, cfg.Retries, cfg.RecoverAfter, cfg.SlowMS, time.Now().Unix(), cfg.ID); err != nil {
 		return monitor.Monitor{}, err
 	}
 	if kind != string(cfg.Kind) || target != cfg.Target {
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE monitors SET status = '', fail_streak = 0, status_since = 0, last_check_at = 0, last_latency_ms = 0,
+			`UPDATE monitors SET status = '', fail_streak = 0, ok_streak = 0, status_since = 0, last_check_at = 0, last_latency_ms = 0,
 			 last_message = '', cert_expires_at = 0, cert_warn = 0 WHERE id = ?`, cfg.ID); err != nil {
 			return monitor.Monitor{}, err
 		}
@@ -188,9 +188,9 @@ func (s *Store) RecordCheck(ctx context.Context, c monitor.Check, st monitor.Sta
 		certExpires = st.CertExpires.Unix()
 	}
 	res, err := tx.ExecContext(ctx,
-		`UPDATE monitors SET status = ?, fail_streak = ?, status_since = ?, last_check_at = ?, last_latency_ms = ?,
+		`UPDATE monitors SET status = ?, fail_streak = ?, ok_streak = ?, status_since = ?, last_check_at = ?, last_latency_ms = ?,
 		 last_message = ?, cert_expires_at = ?, cert_warn = ? WHERE id = ?`,
-		st.Status, st.FailStreak, unixOrNil(st.Since), c.TS.Unix(), c.LatencyMS, c.Message, certExpires, st.CertWarn, c.MonitorID)
+		st.Status, st.FailStreak, st.OkStreak, unixOrNil(st.Since), c.TS.Unix(), c.LatencyMS, c.Message, certExpires, st.CertWarn, c.MonitorID)
 	if err != nil {
 		return err
 	}

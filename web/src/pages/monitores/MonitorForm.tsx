@@ -19,24 +19,27 @@ import { KIND_LABELS } from './status'
 import { TestPanel } from './TestPanel'
 import shared from './shared.module.css'
 import styles from './MonitorForm.module.css'
+import { apiErrorText, t } from '../../i18n'
 
-const KINDS: Kind[] = ['http', 'tcp', 'ping', 'dns', 'docker']
+const KINDS: Kind[] = ['http', 'tcp', 'grpc', 'ping', 'dns', 'docker']
 const INTERVALS = [30, 60, 120, 300, 900]
 const TIMEOUTS = [5, 10, 30]
 const RETRIES = [1, 2, 3, 5]
 const CERT_WARN_DAYS = 14
 
 const TARGET_LABEL: Record<Kind, string> = {
-  http: 'URL',
-  tcp: 'Host y puerto',
-  ping: 'Host',
-  dns: 'Nombre a resolver',
-  docker: 'Contenedor',
+  http: t('form.url'),
+  tcp: t('form.hostPort'),
+  grpc: t('form.hostPort'),
+  ping: t('form.host'),
+  dns: t('form.dnsName'),
+  docker: t('form.container'),
 }
 
 const TARGET_PLACEHOLDER: Record<Kind, string> = {
   http: 'vault.casa.lan',
   tcp: '192.168.1.10:25565',
+  grpc: '192.168.1.10:50051',
   ping: '192.168.1.1',
   dns: 'casa.lan',
   docker: 'cloudflared',
@@ -65,9 +68,12 @@ type Values = {
   dnsServer: string
   recordType: string
   expected: string
+  grpcService: string
+  grpcTLS: boolean
   interval: number
   timeout: number
   retries: number
+  recoverAfter: number
   slowMs: number
 }
 
@@ -85,9 +91,12 @@ const EMPTY: Values = {
   dnsServer: '',
   recordType: 'A',
   expected: '',
+  grpcService: '',
+  grpcTLS: false,
   interval: 60,
   timeout: 10,
   retries: 3,
+  recoverAfter: 1,
   slowMs: 500,
 }
 
@@ -108,9 +117,12 @@ function fromMonitor(m: Monitor): Values {
     dnsServer: s.dns_server ?? '',
     recordType: s.record_type ?? 'A',
     expected: s.expected ?? '',
+    grpcService: s.grpc_service ?? '',
+    grpcTLS: s.grpc_tls ?? false,
     interval: m.interval_s,
     timeout: m.timeout_s,
     retries: m.retries,
+    recoverAfter: m.recover_after,
     slowMs: m.slow_ms,
   }
 }
@@ -127,6 +139,13 @@ function toConfig(v: Values): MonitorConfig {
       ignore_tls: v.ignoreTLS,
       cert_warn_days: v.certWarn ? CERT_WARN_DAYS : 0,
     }
+  } else if (v.kind === 'grpc') {
+    settings = {
+      grpc_service: v.grpcService,
+      grpc_tls: v.grpcTLS,
+      ignore_tls: v.ignoreTLS,
+      cert_warn_days: v.certWarn ? CERT_WARN_DAYS : 0,
+    }
   } else if (v.kind === 'dns') {
     settings = { dns_server: v.dnsServer, record_type: v.recordType, expected: v.expected }
   }
@@ -138,25 +157,26 @@ function toConfig(v: Values): MonitorConfig {
     interval_s: v.interval,
     timeout_s: v.timeout,
     retries: v.retries,
+    recover_after: v.recoverAfter,
     slow_ms: v.slowMs,
   }
 }
 
 /** "entre 2 y 3 min": una sola unidad para el rango, la mayor en la que ambos extremos son exactos. */
 function betweenText(lo: number, hi: number): string {
-  if (lo % 60 === 0 && hi % 60 === 0) return `entre ${lo / 60} y ${hi / 60}\u00a0min`
-  return `entre ${lo} y ${hi}\u00a0s`
+  if (lo % 60 === 0 && hi % 60 === 0) return t('form.between', { a: lo / 60, b: hi / 60, unit: 'min' })
+  return t('form.between', { a: lo, b: hi, unit: 's' })
 }
 
 /** Una caída se avisa al fallar `retries` chequeos seguidos: entre (retries-1) y retries intervalos tras empezar. */
 export function detectionText(interval: number, retries: number): string {
   const when =
-    retries === 1 ? `hasta ${formatSeconds(interval)}` : betweenText((retries - 1) * interval, retries * interval)
-  return `con estos valores, una caída se avisa ${when} después de empezar`
+    retries === 1 ? t('form.upTo', { v: formatSeconds(interval) }) : betweenText((retries - 1) * interval, retries * interval)
+  return t('form.detection', { when })
 }
 
 function message(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback
+  return err instanceof ApiError ? apiErrorText(err) : fallback
 }
 
 export function MonitorFormPage() {
@@ -165,13 +185,13 @@ export function MonitorFormPage() {
   const { data: monitor, isPending, isError, error } = useMonitor(editingId)
 
   if (editingId !== null) {
-    if (isPending) return <p style={{ margin: 0, color: 'var(--text-2)' }}>Cargando monitor…</p>
+    if (isPending) return <p style={{ margin: 0, color: 'var(--text-2)' }}>{t('form.loading')}</p>
     if (isError) {
       return (
         <>
           <Back />
           <p role="alert" className={shared.error}>
-            {error instanceof ApiError && error.status === 404 ? 'No existe ese monitor' : message(error, 'No se pudo cargar el monitor')}
+            {error instanceof ApiError && error.status === 404 ? t('errors.monitor_not_found') : message(error, t('form.loadError'))}
           </p>
         </>
       )
@@ -184,7 +204,7 @@ function Back() {
   return (
     <Link to="/monitores" className={styles.back}>
       <BackIcon />
-      Monitores
+      {t('nav.monitors')}
     </Link>
   )
 }
@@ -249,19 +269,44 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
   }
 
   const isHttps = values.scheme === 'https://'
+  const usesTLS = values.kind === 'grpc' ? values.grpcTLS : isHttps
+  const certWarnBox = (
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={values.certWarn}
+            disabled={!usesTLS}
+            onChange={(e) => set('certWarn', e.target.checked)}
+          />
+          <span>
+            {t('form.certWarn')} <span className="mono">{CERT_WARN_DAYS}&nbsp;d</span>
+          </span>
+        </label>
+  )
+  const ignoreTLSBox = (
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={values.ignoreTLS}
+            disabled={!usesTLS}
+            onChange={(e) => set('ignoreTLS', e.target.checked)}
+          />
+          {t('form.selfSigned')}
+        </label>
+  )
 
   return (
     <>
       <header className={styles.header}>
         <Back />
-        <h1 className={shared.title}>{monitor ? 'Editar monitor' : 'Nuevo monitor'}</h1>
+        <h1 className={shared.title}>{t(monitor ? 'form.editTitle' : 'monitors.new')}</h1>
       </header>
 
       <div className={styles.layout}>
         <form className={styles.form} onSubmit={submit} noValidate>
           <fieldset className={styles.fieldset}>
-            <legend className={styles.legend}>Tipo</legend>
-            <div role="radiogroup" aria-label="Tipo de monitor" className={styles.kinds}>
+            <legend className={styles.legend}>{t('form.type')}</legend>
+            <div role="radiogroup" aria-label={t('form.typeLabel')} className={styles.kinds}>
               {KINDS.map((k) => (
                 <button
                   key={k}
@@ -279,10 +324,10 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
           </fieldset>
 
           <fieldset className={styles.fieldset}>
-            <legend className={styles.legend}>Destino</legend>
+            <legend className={styles.legend}>{t('form.target')}</legend>
             <div className={styles.row}>
               <label className={styles.field}>
-                Nombre
+                {t('form.name')}
                 <input
                   className={styles.input}
                   type="text"
@@ -297,7 +342,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                 <div className={styles.url}>
                   {values.kind === 'http' && (
                     <select
-                      aria-label="Protocolo"
+                      aria-label={t('form.protocol')}
                       className={`${styles.input} ${styles.scheme} mono`}
                       value={values.scheme}
                       onChange={(e) => set('scheme', e.target.value as Scheme)}
@@ -331,7 +376,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
               <>
                 <div className={styles.row}>
                   <label className={styles.field}>
-                    Método
+                    {t('form.method')}
                     <select
                       className={`${styles.input} mono`}
                       value={values.method}
@@ -343,7 +388,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                     </select>
                   </label>
                   <label className={styles.field}>
-                    Códigos aceptados
+                    {t('form.codes')}
                     <input
                       className={`${styles.input} mono`}
                       type="text"
@@ -353,7 +398,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                   </label>
                   <label className={styles.field}>
                     <span>
-                      Palabra clave<span className={styles.optional}>opcional</span>
+                      {t('form.keyword')}<span className={styles.optional}>{t('common.optional')}</span>
                     </span>
                     <input
                       className={`${styles.input} mono`}
@@ -365,34 +410,43 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                   </label>
                 </div>
                 <div className={styles.checks}>
-                  <label className={styles.check}>
-                    <input
-                      type="checkbox"
-                      checked={values.certWarn}
-                      disabled={!isHttps}
-                      onChange={(e) => set('certWarn', e.target.checked)}
-                    />
-                    <span>
-                      Avisar si el certificado vence en menos de <span className="mono">{CERT_WARN_DAYS}&nbsp;d</span>
-                    </span>
-                  </label>
+                  {certWarnBox}
                   <label className={styles.check}>
                     <input
                       type="checkbox"
                       checked={values.followRedirects}
                       onChange={(e) => set('followRedirects', e.target.checked)}
                     />
-                    Seguir redirecciones
+                    {t('form.follow')}
                   </label>
-                  <label className={styles.check}>
+                  {ignoreTLSBox}
+                </div>
+              </>
+            )}
+
+            {values.kind === 'grpc' && (
+              <>
+                <div className={styles.row}>
+                  <label className={styles.field}>
+                    <span>
+                      {t('form.grpcService')}<span className={styles.optional}>{t('common.optional')}</span>
+                    </span>
                     <input
-                      type="checkbox"
-                      checked={values.ignoreTLS}
-                      disabled={!isHttps}
-                      onChange={(e) => set('ignoreTLS', e.target.checked)}
+                      className={`${styles.input} mono`}
+                      type="text"
+                      value={values.grpcService}
+                      placeholder="mi.paquete.Servicio"
+                      onChange={(e) => set('grpcService', e.target.value)}
                     />
-                    Aceptar certificados autofirmados
                   </label>
+                </div>
+                <div className={styles.checks}>
+                  <label className={styles.check}>
+                    <input type="checkbox" checked={values.grpcTLS} onChange={(e) => set('grpcTLS', e.target.checked)} />
+                    {t('form.grpcTls')}
+                  </label>
+                  {certWarnBox}
+                  {ignoreTLSBox}
                 </div>
               </>
             )}
@@ -401,7 +455,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
               <div className={styles.row}>
                 <label className={styles.field}>
                   <span>
-                    Servidor DNS<span className={styles.optional}>opcional</span>
+                    {t('form.dnsServer')}<span className={styles.optional}>{t('common.optional')}</span>
                   </span>
                   <input
                     className={`${styles.input} mono`}
@@ -412,7 +466,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                   />
                 </label>
                 <label className={styles.field}>
-                  Registro
+                  {t('form.record')}
                   <select
                     className={`${styles.input} mono`}
                     value={values.recordType}
@@ -426,7 +480,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                 </label>
                 <label className={styles.field}>
                   <span>
-                    Respuesta esperada<span className={styles.optional}>opcional</span>
+                    {t('form.expected')}<span className={styles.optional}>{t('common.optional')}</span>
                   </span>
                   <input
                     className={`${styles.input} mono`}
@@ -441,17 +495,17 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
 
             {values.kind === 'docker' && (
               <p className={styles.note}>
-                Lee el estado desde el socket de Docker. Cuenta como caído si el contenedor no está en{' '}
-                <span className="mono">running</span> o si su healthcheck responde <span className="mono">unhealthy</span>
+                {t('form.dockerNoteBefore')}{' '}
+                <span className="mono">running</span> {t('form.dockerNoteMiddle')} <span className="mono">unhealthy</span>
               </p>
             )}
           </fieldset>
 
           <fieldset className={styles.fieldset}>
-            <legend className={styles.legend}>Frecuencia</legend>
+            <legend className={styles.legend}>{t('form.frequency')}</legend>
             <div className={styles.row}>
               <label className={styles.field}>
-                Intervalo
+                {t('monitors.interval')}
                 <select
                   className={`${styles.input} mono`}
                   value={values.interval}
@@ -465,7 +519,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                 </select>
               </label>
               <label className={styles.field}>
-                Timeout
+                {t('monitors.timeout')}
                 <select
                   className={`${styles.input} mono`}
                   value={values.timeout}
@@ -479,11 +533,25 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                 </select>
               </label>
               <label className={styles.field}>
-                Reintentos antes de avisar
+                {t('form.retriesBefore')}
                 <select
                   className={`${styles.input} mono`}
                   value={values.retries}
                   onChange={(e) => set('retries', Number(e.target.value))}
+                >
+                  {RETRIES.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={styles.field}>
+                {t('form.recoverAfter')}
+                <select
+                  className={`${styles.input} mono`}
+                  value={values.recoverAfter}
+                  onChange={(e) => set('recoverAfter', Number(e.target.value))}
                 >
                   {RETRIES.map((n) => (
                     <option key={n} value={n}>
@@ -497,7 +565,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
           </fieldset>
 
           <fieldset className={styles.fieldset} disabled>
-            <legend className={styles.legend}>Avisar a</legend>
+            <legend className={styles.legend}>{t('monitors.notify')}</legend>
             <div className={styles.checks}>
               <label className={styles.check}>
                 <input type="checkbox" />
@@ -508,12 +576,12 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                 Email
               </label>
             </div>
-            <p className={styles.hint}>Los canales llegan con las alertas, en un próximo hito.</p>
+            <p className={styles.hint}>{t('form.channelsSoon')}</p>
           </fieldset>
 
           {saveError && (
             <p role="alert" className={shared.error}>
-              {message(saveError, 'No se pudo guardar el monitor')}
+              {message(saveError, t('form.saveError'))}
             </p>
           )}
 
@@ -521,17 +589,17 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
             {monitor &&
               (confirmDelete ? (
                 <span className={styles.confirm}>
-                  ¿Eliminar este monitor y todo su historial?
+                  {t('form.confirmDelete')}
                   <button
                     type="button"
                     className={`${shared.secondary} ${shared.small} ${shared.danger}`}
                     disabled={remove.isPending}
                     onClick={() => void confirmRemove()}
                   >
-                    Sí, eliminar
+                    {t('form.yesDelete')}
                   </button>
                   <button type="button" className={`${shared.secondary} ${shared.small}`} onClick={() => setConfirmDelete(false)}>
-                    No
+                    {t('common.no')}
                   </button>
                 </span>
               ) : (
@@ -540,15 +608,15 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
                   className={`${shared.secondary} ${shared.danger}`}
                   onClick={() => setConfirmDelete(true)}
                 >
-                  Eliminar
+                  {t('form.delete')}
                 </button>
               ))}
             <span className={styles.spacer} />
             <Link to={monitor ? `/monitores/${monitor.id}` : '/monitores'} className={shared.secondary}>
-              Cancelar
+              {t('form.cancel')}
             </Link>
             <button type="submit" className={shared.primary} disabled={saving}>
-              {saving ? 'Guardando…' : 'Guardar monitor'}
+              {t(saving ? 'form.saving' : 'form.save')}
             </button>
           </div>
         </form>
@@ -556,7 +624,7 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
         <aside aria-labelledby="prueba" className={`${styles.aside} ${shared.card}`}>
           <div className={styles.asideHead}>
             <h2 id="prueba" className={shared.cardTitle}>
-              Prueba
+              {t('form.test')}
             </h2>
             <button
               type="button"
@@ -564,12 +632,12 @@ function MonitorForm({ monitor }: { monitor?: Monitor }) {
               disabled={test.isPending}
               onClick={() => test.mutate({ config: toConfig(values) })}
             >
-              Probar ahora
+              {t('test.now')}
             </button>
           </div>
           {test.isIdle ? (
             <p className={styles.hint}>
-              Comprueba el destino con estos valores, sin guardar el monitor. Verás el tiempo de cada fase y la respuesta.
+              {t('form.testHint')}
             </p>
           ) : (
             <TestPanel result={test.data} pending={test.isPending} error={test.error} />

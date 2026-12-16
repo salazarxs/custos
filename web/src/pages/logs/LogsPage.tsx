@@ -6,23 +6,24 @@ import { formatBytes, formatPercent } from '../../lib/format'
 import { passesLevel, prettyJson, type LevelFilter } from '../../lib/logLevel'
 import shared from '../monitores/shared.module.css'
 import styles from './LogsPage.module.css'
+import { apiErrorText, locale, t } from '../../i18n'
 
 const LEVELS: { id: LevelFilter; label: string }[] = [
-  { id: 'all', label: 'Todo' },
+  { id: 'all', label: t('logs.all') },
   { id: 'info', label: 'Info' },
-  { id: 'warn', label: 'Aviso' },
+  { id: 'warn', label: t('logs.warn') },
   { id: 'error', label: 'Error' },
 ]
 
 // El mismo tope que el servidor.
 const MAX_CONTAINERS = 64
 
-const time = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 
 function statsOf(c: ContainerMetric): string {
   if (c.state === 'running') return `${formatPercent(c.cpu, 1)} · ${formatBytes(c.mem)}`
-  if (c.state === 'restarting') return c.restarts_recent > 0 ? `reiniciando · ${c.restarts_recent} en 10 min` : 'reiniciando'
-  return c.state === 'paused' ? 'en pausa' : 'detenido'
+  if (c.state === 'restarting') return c.restarts_recent > 0 ? `${t('state.restarting')} · ${t('containers.recentRestarts', { n: c.restarts_recent, min: 10 })}` : t('state.restarting')
+  return t(c.state === 'paused' ? 'state.paused' : 'state.stopped')
 }
 
 /** null si la expresión regular no es válida. */
@@ -80,12 +81,12 @@ export function LogsPage() {
   const dockerError = containers.data?.docker_error
   const notice = containers.isError
     ? containers.error instanceof ApiError
-      ? containers.error.message
-      : 'No se pudieron cargar los contenedores'
+      ? apiErrorText(containers.error)
+      : t('containers.loadError')
     : dockerError
-      ? `Sin acceso a Docker: ${dockerError}`
+      ? t('containers.noDocker', { v: dockerError })
       : broken
-        ? 'Se cortó la conexión con los logs; reintentando…'
+        ? t('logs.broken')
         : null
 
   return (
@@ -93,20 +94,20 @@ export function LogsPage() {
       <header className={styles.header}>
         <div className={styles.headerText}>
           <h1 className={shared.title}>Logs</h1>
-          <p className={`${shared.subtitle} mono`}>en vivo desde Docker · muestra solo lo que Docker conserva</p>
+          <p className={`${shared.subtitle} mono`}>{t('logs.subtitle')}</p>
         </div>
         <button type="button" className={styles.live} aria-pressed={!frozen} onClick={() => setFrozen(frozen ? null : lines)}>
           <span aria-hidden="true" className={styles.dot} style={{ background: frozen ? 'var(--text-muted)' : 'var(--up)' }} />
-          {frozen ? 'En pausa' : 'En vivo'}
+          {t(frozen ? 'logs.paused' : 'logs.live')}
         </button>
       </header>
 
       <div className={styles.columns}>
         <section aria-labelledby="h-src" className={styles.sources}>
           <h2 id="h-src" className={styles.sourcesTitle}>
-            Contenedores
+            {t('containers.title')}
           </h2>
-          {containers.isPending && <p className={styles.empty}>Cargando contenedores…</p>}
+          {containers.isPending && <p className={styles.empty}>{t('containers.loading')}</p>}
           {list.map((c) => (
             <button key={c.name} type="button" role="checkbox" aria-checked={!off.has(c.name)} className={styles.source} onClick={() => toggle(c.name)}>
               <span aria-hidden="true" className={styles.box}>
@@ -121,26 +122,26 @@ export function LogsPage() {
               <span aria-hidden="true" className={styles.dot} style={{ background: c.state === 'running' ? 'var(--up)' : 'var(--down)' }} />
             </button>
           ))}
-          {list.length - off.size > MAX_CONTAINERS && <p className={styles.empty}>Se siguen como máximo {MAX_CONTAINERS} a la vez.</p>}
+          {list.length - off.size > MAX_CONTAINERS && <p className={styles.empty}>{t('logs.max', { n: MAX_CONTAINERS })}</p>}
         </section>
 
-        <section aria-label="Flujo de logs" className={styles.stream}>
+        <section aria-label={t('logs.stream')} className={styles.stream}>
           <div className={styles.toolbar}>
             <div className={styles.search}>
               <input
                 type="search"
                 className="mono"
-                placeholder="Filtrar"
-                aria-label="Filtrar logs"
+                placeholder={t('logs.filter')}
+                aria-label={t('logs.filterLabel')}
                 aria-invalid={!match}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
-              <button type="button" className={`${styles.regex} mono`} aria-pressed={isRegex} aria-label="Usar expresión regular" onClick={() => setRegex(!isRegex)}>
+              <button type="button" className={`${styles.regex} mono`} aria-pressed={isRegex} aria-label={t('logs.regex')} onClick={() => setRegex(!isRegex)}>
                 .*
               </button>
             </div>
-            <div role="group" aria-label="Nivel" className={styles.levels}>
+            <div role="group" aria-label={t('logs.level')} className={styles.levels}>
               {LEVELS.map((l) => (
                 <button key={l.id} type="button" aria-pressed={level === l.id} onClick={() => setLevel(l.id)}>
                   {l.label}
@@ -151,14 +152,14 @@ export function LogsPage() {
               <span aria-hidden="true" className="mono">
                 {'{ }'}
               </span>
-              JSON legible
+              {t('logs.pretty')}
             </button>
             <span className={`${styles.count} mono`}>
-              {visible.length} líneas · {selected.length} contenedores
+              {t('logs.count', { lines: visible.length, containers: selected.length })}
             </span>
           </div>
 
-          {!match && <p role="alert" className={shared.error}>Expresión regular no válida</p>}
+          {!match && <p role="alert" className={shared.error}>{t('logs.badRegex')}</p>}
           {notice && <p role="alert" className={shared.error}>{notice}</p>}
           {Object.entries(warnings)
             .filter(([c]) => on.has(c))
@@ -172,7 +173,7 @@ export function LogsPage() {
             ref={panel}
             role="log"
             aria-live="off"
-            aria-label="Líneas de log"
+            aria-label={t('logs.lines')}
             tabIndex={0}
             className={styles.log}
             onScroll={(e) => {
@@ -183,13 +184,13 @@ export function LogsPage() {
             {visible.map((l) => (
               <Row key={l.id} line={l} pretty={pretty} />
             ))}
-            {visible.length === 0 && <p className={styles.empty}>No hay líneas que mostrar.</p>}
+            {visible.length === 0 && <p className={styles.empty}>{t('logs.empty')}</p>}
           </div>
 
           <div className={styles.footer}>
-            <span className="mono">sin historial persistente · para eso haría falta algo como Loki</span>
+            <span className="mono">{t('logs.noHistory')}</span>
             <button type="button" onClick={toEnd}>
-              Ir al final
+              {t('logs.toEnd')}
             </button>
           </div>
         </section>

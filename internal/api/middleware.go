@@ -40,7 +40,7 @@ func (s *server) sameOrigin(next http.Handler) http.Handler {
 		switch r.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 			if origin := r.Header.Get("Origin"); origin != "" && !s.originAllowed(origin, r) {
-				writeError(w, http.StatusForbidden, "Origen no permitido")
+				writeError(w, http.StatusForbidden, "forbidden_origin", "Origen no permitido")
 				return
 			}
 		}
@@ -71,7 +71,7 @@ func (s *server) requireAuth(next http.Handler) http.Handler {
 		}
 		if _, err := s.Auth.Authenticate(r.Context(), token); err != nil {
 			if errors.Is(err, auth.ErrUnauthenticated) {
-				writeError(w, http.StatusUnauthorized, auth.ErrUnauthenticated.Error())
+				writeCodedErr(w, r, http.StatusUnauthorized, auth.ErrUnauthenticated)
 				return
 			}
 			serverError(w, r, err)

@@ -52,8 +52,21 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+// apply corre una migración con las claves foráneas desactivadas (rehacer una tabla borraría sus hijas en cascada)
+// y antes de confirmar comprueba que ninguna quedó rota.
 func apply(ctx context.Context, db *sql.DB, version int, script string) error {
-	tx, err := db.BeginTx(ctx, nil)
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	// El PRAGMA no tiene efecto dentro de una transacción: va antes, y en la misma conexión.
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA foreign_keys = ON`)
+
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -63,6 +76,17 @@ func apply(ctx context.Context, db *sql.DB, version int, script string) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, version, time.Now().Unix()); err != nil {
+		return err
+	}
+	broken, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		return err
+	}
+	defer broken.Close()
+	if broken.Next() {
+		return fmt.Errorf("la migración deja claves foráneas rotas")
+	}
+	if err := broken.Err(); err != nil {
 		return err
 	}
 	return tx.Commit()

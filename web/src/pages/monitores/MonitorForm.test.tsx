@@ -119,6 +119,7 @@ describe('MonitorForm · nuevo', () => {
       interval_s: 300,
       timeout_s: 10,
       retries: 5,
+      recover_after: 1,
       slow_ms: 500,
     })
   })
@@ -289,6 +290,30 @@ describe('MonitorForm · probar ahora', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Probar ahora' }))
     expect(await screen.findByText('conexión rechazada')).toBeInTheDocument()
     expect(screen.getByText('La prueba falló')).toBeInTheDocument()
+  })
+})
+
+describe('MonitorForm · gRPC', () => {
+  it('envía servicio, TLS y el umbral de recuperación', async () => {
+    const { calls } = stubApi({ 'POST /api/monitors': monitor({ id: 9, kind: 'grpc' }) })
+    renderForm('/monitores/nuevo')
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('radio', { name: /gRPC/ }))
+    await user.type(screen.getByLabelText('Nombre'), 'API')
+    await user.type(screen.getByLabelText('Host y puerto'), 'api:50051')
+    await user.type(screen.getByLabelText(/Servicio/), 'pkg.Api')
+    await user.click(screen.getByLabelText('Usar TLS'))
+    await user.selectOptions(screen.getByLabelText('Éxitos para marcar recuperado'), '3')
+    await user.click(screen.getByRole('button', { name: 'Guardar monitor' }))
+
+    await screen.findByText('detalle del monitor')
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+      kind: 'grpc',
+      target: 'api:50051',
+      recover_after: 3,
+      settings: { grpc_service: 'pkg.Api', grpc_tls: true },
+    })
   })
 })
 

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { api } from '../api/client'
 import { AuthCard, Field, FormError, SubmitButton, formClass } from './AuthCard'
 import { FormValidationError, useAction } from './useAction'
+import { t } from '../i18n'
 
 export function SetupPage() {
   const queryClient = useQueryClient()
@@ -11,19 +12,19 @@ export function SetupPage() {
   const [repeat, setRepeat] = useState('')
 
   const { error, pending, submit } = useAction(async () => {
-    if (password !== repeat) throw new FormValidationError('Las contraseñas no coinciden')
+    if (password !== repeat) throw new FormValidationError(t('auth.mismatch'))
     await api('/api/auth/setup', { method: 'POST', body: { username, password } })
     await queryClient.invalidateQueries({ queryKey: ['auth'] })
   })
 
   return (
     <AuthCard
-      title="Crea tu cuenta de administrador"
-      description="Custos tiene una sola cuenta. La usarás para entrar al panel."
+      title={t('auth.setupTitle')}
+      description={t('auth.setupDescription')}
     >
       <form className={formClass} onSubmit={submit}>
         <Field
-          label="Usuario"
+          label={t('auth.username')}
           name="username"
           autoComplete="username"
           autoCapitalize="none"
@@ -34,7 +35,7 @@ export function SetupPage() {
           onChange={(e) => setUsername(e.target.value)}
         />
         <Field
-          label="Contraseña"
+          label={t('auth.password')}
           name="password"
           type="password"
           autoComplete="new-password"
@@ -43,7 +44,7 @@ export function SetupPage() {
           onChange={(e) => setPassword(e.target.value)}
         />
         <Field
-          label="Repite la contraseña"
+          label={t('auth.repeatPassword')}
           name="password-repeat"
           type="password"
           autoComplete="new-password"
@@ -52,7 +53,7 @@ export function SetupPage() {
           onChange={(e) => setRepeat(e.target.value)}
         />
         {error && <FormError>{error}</FormError>}
-        <SubmitButton pending={pending}>Crear cuenta</SubmitButton>
+        <SubmitButton pending={pending}>{t('auth.createAccount')}</SubmitButton>
       </form>
     </AuthCard>
   )

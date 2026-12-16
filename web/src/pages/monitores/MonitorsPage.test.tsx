@@ -76,7 +76,7 @@ describe('MonitorsPage', () => {
   it('resume cuántas sondas hay y cada cuánto corren', async () => {
     api([vault, nginx])
     renderPage()
-    expect(await screen.findByText(/2 sondas · HTTP, TCP, ping, DNS y contenedores · cada 1\s+min/)).toBeInTheDocument()
+    expect(await screen.findByText(/2 sondas · HTTP, TCP, gRPC, ping, DNS y contenedores · cada 1\s+min/)).toBeInTheDocument()
   })
 
   it('selecciona el primero y muestra su detalle con estadísticas', async () => {

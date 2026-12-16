@@ -3,6 +3,7 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import { toData, type ChartSeries } from '../lib/chartData'
 import styles from './MetricChart.module.css'
+import { locale, t } from '../i18n'
 
 // El canvas no lee variables CSS: son los mismos valores de tokens.css.
 const MUTED = '#85858b'
@@ -29,9 +30,9 @@ type Props = {
   label: string
 }
 
-const dayMonth = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' })
-const hhmm = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false })
-const full = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+const dayMonth = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' })
+const hhmm = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
+const full = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 
 function options(p: Props, width: number): uPlot.Options {
   const height = p.height ?? 300
@@ -73,7 +74,7 @@ function options(p: Props, width: number): uPlot.Options {
       },
     ],
     series: [
-      { label: 'Hora', value: (_u, v) => (v == null ? '—' : full.format(v * 1000)) },
+      { label: t('chart.time'), value: (_u, v) => (v == null ? '—' : full.format(v * 1000)) },
       ...p.series.map((s) => ({
         label: s.label,
         stroke: s.color,

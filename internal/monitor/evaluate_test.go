@@ -188,3 +188,24 @@ func TestHumanDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestEvaluateRecoveryNeedsConsecutiveSuccesses(t *testing.T) {
+	c := cfg3()
+	c.RecoverAfter = 2
+	down := State{Status: StatusDown, FailStreak: 3, Since: t0}
+
+	st, check, ev := Evaluate(down, okResult(10), c, t0.Add(time.Minute))
+	if st.Status != StatusDown || ev != nil || check.OK || check.Status != CheckUp {
+		t.Fatalf("primer éxito: estado=%+v chequeo=%+v evento=%v", st, check, ev)
+	}
+	// Un fallo corta la racha y no lo devuelve a "pendiente".
+	st, _, ev = Evaluate(st, badResult("x"), c, t0.Add(2*time.Minute))
+	if st.Status != StatusDown || st.OkStreak != 0 || ev != nil || !st.Since.Equal(t0) {
+		t.Fatalf("fallo a media recuperación: %+v evento=%v", st, ev)
+	}
+	st, _, _ = Evaluate(st, okResult(10), c, t0.Add(3*time.Minute))
+	st, check, ev = Evaluate(st, okResult(10), c, t0.Add(4*time.Minute))
+	if st.Status != StatusUp || !check.OK || ev == nil || ev.Kind != EventUp || ev.Message != "Arriba tras 4 min" {
+		t.Fatalf("segundo éxito: estado=%+v evento=%+v", st, ev)
+	}
+}

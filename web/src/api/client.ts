@@ -1,20 +1,26 @@
+import { t } from '../i18n'
+
 export class ApiError extends Error {
   readonly status: number
 
-  constructor(status: number, message: string) {
+  /** Código estable del error, para traducirlo. */
+  readonly code?: string
+  readonly params?: Record<string, string | number>
+
+  constructor(status: number, message: string, code?: string, params?: Record<string, string | number>) {
     super(message)
+    this.code = code
+    this.params = params
     this.name = 'ApiError'
     this.status = status
   }
 }
 
-const NETWORK_ERROR = 'No se pudo conectar con Custos'
-
 type Init = { method?: string; body?: unknown }
 
 /**
  * Llama a la API de Custos (mismo origen, con la cookie de sesión).
- * Si la respuesta no es 2xx lanza ApiError con el mensaje en español que manda el servidor.
+ * Si la respuesta no es 2xx lanza ApiError con el mensaje y el código que manda el servidor.
  */
 export async function api<T>(path: string, init: Init = {}): Promise<T> {
   const hasBody = init.body !== undefined
@@ -28,7 +34,7 @@ export async function api<T>(path: string, init: Init = {}): Promise<T> {
       body: hasBody ? JSON.stringify(init.body) : undefined,
     })
   } catch {
-    throw new ApiError(0, NETWORK_ERROR)
+    throw new ApiError(0, t('errors.network'))
   }
 
   if (res.status === 204) return undefined as T
@@ -41,8 +47,9 @@ export async function api<T>(path: string, init: Init = {}): Promise<T> {
   }
 
   if (!res.ok) {
-    const message = (data as { error?: unknown } | null)?.error
-    throw new ApiError(res.status, typeof message === 'string' ? message : NETWORK_ERROR)
+    const body = data as { error?: unknown; code?: string; params?: Record<string, string | number> } | null
+    if (typeof body?.error !== 'string') throw new ApiError(res.status, t('errors.network'))
+    throw new ApiError(res.status, body.error, body.code, body.params)
   }
   return data as T
 }

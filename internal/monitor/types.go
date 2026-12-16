@@ -1,4 +1,4 @@
-// Package monitor ejecuta los chequeos (HTTP, TCP, ping, DNS y contenedor Docker), decide el estado de cada
+// Package monitor ejecuta los chequeos (HTTP, TCP, gRPC, ping, DNS y contenedor Docker), decide el estado de cada
 // monitor y los agenda. No conoce la base de datos: el scheduler recibe un Recorder.
 package monitor
 
@@ -16,6 +16,7 @@ const (
 	KindPing   Kind = "ping"
 	KindDNS    Kind = "dns"
 	KindDocker Kind = "docker"
+	KindGRPC   Kind = "grpc"
 )
 
 // Estados de un monitor.
@@ -49,31 +50,35 @@ type Settings struct {
 	AcceptedCodes   string `json:"accepted_codes,omitempty"`   // http: "200–299, 301"
 	Keyword         string `json:"keyword,omitempty"`          // http: texto que debe aparecer en la respuesta
 	FollowRedirects bool   `json:"follow_redirects,omitempty"` // http
-	IgnoreTLS       bool   `json:"ignore_tls,omitempty"`       // http: acepta certificados autofirmados
-	CertWarnDays    int    `json:"cert_warn_days,omitempty"`   // http(s): avisar si vence en menos de N días; 0 = no avisar
+	IgnoreTLS       bool   `json:"ignore_tls,omitempty"`       // http y grpc: acepta certificados autofirmados
+	CertWarnDays    int    `json:"cert_warn_days,omitempty"`   // https y grpc con TLS: avisar si vence en menos de N días; 0 = no avisar
 	DNSServer       string `json:"dns_server,omitempty"`       // dns: host[:puerto]; vacío = el del sistema
 	RecordType      string `json:"record_type,omitempty"`      // dns: A, AAAA, CNAME o TXT
 	Expected        string `json:"expected,omitempty"`         // dns: respuesta que debe aparecer
+	GRPCService     string `json:"grpc_service,omitempty"`     // grpc: servicio a consultar; vacío = el servidor entero
+	GRPCTLS         bool   `json:"grpc_tls,omitempty"`         // grpc: conectar con TLS
 }
 
 // Config es la definición de un monitor. También es el cuerpo que acepta la API al crear o editar.
 type Config struct {
-	ID        int64    `json:"id"`
-	Name      string   `json:"name"`
-	Kind      Kind     `json:"kind"`
-	Target    string   `json:"target"`
-	Settings  Settings `json:"settings"`
-	IntervalS int      `json:"interval_s"`
-	TimeoutS  int      `json:"timeout_s"`
-	Retries   int      `json:"retries"` // fallos seguidos antes de pasar a caído (y avisar)
-	SlowMS    int      `json:"slow_ms"` // respuesta sobre este valor = lento
-	Paused    bool     `json:"paused"`
+	ID           int64    `json:"id"`
+	Name         string   `json:"name"`
+	Kind         Kind     `json:"kind"`
+	Target       string   `json:"target"`
+	Settings     Settings `json:"settings"`
+	IntervalS    int      `json:"interval_s"`
+	TimeoutS     int      `json:"timeout_s"`
+	Retries      int      `json:"retries"`       // fallos seguidos antes de pasar a caído (y avisar)
+	RecoverAfter int      `json:"recover_after"` // éxitos seguidos para salir de caído
+	SlowMS       int      `json:"slow_ms"`       // respuesta sobre este valor = lento
+	Paused       bool     `json:"paused"`
 }
 
 // State es lo que se sabe de un monitor tras sus chequeos. Se guarda para sobrevivir a un reinicio.
 type State struct {
 	Status        string     `json:"status"`
 	FailStreak    int        `json:"fail_streak"`
+	OkStreak      int        `json:"ok_streak"`
 	Since         time.Time  `json:"since"` // desde cuándo tiene este estado
 	CertWarn      bool       `json:"cert_warn"`
 	CertExpires   *time.Time `json:"cert_expires,omitempty"`
