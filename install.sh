@@ -35,6 +35,7 @@ IMAGE=${CUSTOS_IMAGE:-}
 ASSUME_YES=0
 DRY_RUN=0
 UNINSTALL=0
+UPDATE=0
 PURGE=0
 SHOW_HELP=0
 
@@ -67,6 +68,7 @@ Sin opciones pregunta el modo, el puerto y la contraseña del administrador.
   --admin-password-file ARCHIVO contraseña del usuario admin (primera línea del archivo)
   --yes, -y                     no preguntar: usa los valores por defecto
   --dry-run                     muestra lo que haría sin ejecutar nada
+  --update                      actualiza la instalación existente sin preguntar (lo usa update.sh)
   --uninstall                   desinstala (conserva los datos)
   --purge                       con --uninstall, borra también los datos
   --release-url URL             de dónde bajar el binario si no se ejecuta desde el repositorio
@@ -98,6 +100,7 @@ parse_args() {
       --image=*) IMAGE=${1#*=} ;;
       -y|--yes) ASSUME_YES=1 ;;
       --dry-run) DRY_RUN=1 ;;
+      --update) UPDATE=1 ;;
       --uninstall) UNINSTALL=1 ;;
       --purge) PURGE=1 ;;
       *) die "Opción desconocida: $1 (usa --help)" ;;
@@ -121,6 +124,9 @@ validate_args() {
       docker|podman|direct) ;;
       *) die "Modo no válido: $MODE (usa docker, podman o direct)" ;;
     esac
+  fi
+  if [ "$UPDATE" = 1 ] && { [ "$UNINSTALL" = 1 ] || [ -n "$MODE" ]; }; then
+    die "--update detecta el modo solo y no se combina con --mode ni --uninstall"
   fi
   if [ "$PURGE" = 1 ] && [ "$UNINSTALL" = 0 ]; then
     die "--purge solo se usa junto a --uninstall"
@@ -274,6 +280,21 @@ check_conflicts() {
       die "Ya hay una instalación de Custos en modo $other. Para cambiar de modo ejecuta primero ./install.sh --uninstall y luego vuelve a lanzar el instalador (los datos no se migran entre modos)."
     fi
   done
+}
+
+# Modo de la instalación existente, para --update. Sin instalación o sin configuración no hay nada
+# que conservar: se aborta antes de que el flujo normal pregunte o genere una contraseña.
+detect_mode() {
+  local m found=""
+  for m in docker podman direct; do
+    if "${m}_installed"; then found="$found $m"; fi
+  done
+  case $found in
+    " docker"|" podman"|" direct") MODE=${found# } ;;
+    "") die "No se encontró una instalación de Custos. Si la instalaste con sudo, ejecuta sudo ./update.sh" ;;
+    *) die "Hay varias instalaciones de Custos ($found ): desinstala las que sobren con ./install.sh --uninstall" ;;
+  esac
+  [ -f "$ENV_FILE" ] || die "No se encontró la configuración de Custos ($ENV_FILE_REAL). Si la instalaste con sudo, ejecuta sudo ./update.sh"
 }
 
 # --- menú -------------------------------------------------------------------------------------
@@ -463,13 +484,33 @@ fetch_image() { # fetch_image MOTOR ETIQUETA_LOCAL
   fi
 }
 
+# Grupo dueño del socket. La imagen corre como un usuario sin privilegios y necesita ese grupo para leerlo.
+socket_gid() {
+  local g=""
+  if have stat; then g=$(stat -c %g "$1" 2>/dev/null || true); fi
+  case $g in ''|*[!0-9]*) g=$2 ;; esac
+  printf '%s' "$g"
+}
+
+SOCKET_NOTE="El socket se monta en solo lectura, pero eso no limita la API: quien llega al socket controla el motor de contenedores. Custos solo lee."
+
 install_docker() {
+  local sock=$INSTALL_ROOT/var/run/docker.sock
+  local -a sock_args=()
   fetch_image docker "$LOCAL_TAG"
   write_env_file
+  if [ -e "$sock" ]; then
+    # shellcheck disable=SC2034  # sock_args se usa más abajo
+    sock_args=(-v /var/run/docker.sock:/var/run/docker.sock:ro --group-add "$(socket_gid "$sock" 999)")
+    say "Aviso: $SOCKET_NOTE"
+  else
+    warn "No se encontró /var/run/docker.sock: sin él Custos no puede vigilar contenedores ni medir su consumo."
+  fi
   if docker_installed; then run docker rm -f "$CONTAINER_NAME"; fi
   run docker run -d --name "$CONTAINER_NAME" --restart unless-stopped --network host \
     --security-opt label=disable --env-file "$ENV_FILE" \
-    -v "$VOLUME_NAME:/data" -v /proc:/host/proc:ro -v /:/host/root:ro "$IMAGE_REF"
+    -v "$VOLUME_NAME:/data" -v /proc:/host/proc:ro -v /:/host/root:ro \
+    ${sock_args[@]+"${sock_args[@]}"} "$IMAGE_REF"
 }
 
 # --- binario para el modo directo ---------------------------------------------------------------
@@ -612,7 +653,29 @@ install_direct() {
   fi
 }
 
+# Socket de la API de Podman (compatible con la de Docker) y su grupo, o vacío si no está activo.
+PODMAN_SOCK=""
+PODMAN_SOCK_GROUP=""
+find_podman_socket() {
+  local sock
+  if is_root; then sock=/run/podman/podman.sock; else sock=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock; fi
+  if [ -e "$INSTALL_ROOT$sock" ]; then
+    PODMAN_SOCK=$sock
+    # Rootless: el grupo del dueño no existe dentro del contenedor, así que se conservan los grupos del usuario.
+    if is_root; then PODMAN_SOCK_GROUP=$(socket_gid "$INSTALL_ROOT$sock" 0); else PODMAN_SOCK_GROUP=keep-groups; fi
+    say "Aviso: $SOCKET_NOTE"
+  else
+    warn "No está activo el socket de Podman: sin él Custos no puede vigilar contenedores ni medir su consumo. Actívalo con: $SYSCTL enable --now podman.socket y vuelve a ejecutar el instalador."
+  fi
+}
+
 quadlet_content() {
+  local sock_lines=""
+  if [ -n "$PODMAN_SOCK" ]; then
+    sock_lines="Volume=$PODMAN_SOCK:/var/run/docker.sock:ro
+GroupAdd=$PODMAN_SOCK_GROUP
+"
+  fi
   cat <<UNIT
 [Unit]
 Description=Custos, panel de monitorización
@@ -629,7 +692,7 @@ EnvironmentFile=$ENV_FILE_REAL
 Volume=$VOLUME_NAME:/data
 Volume=/proc:/host/proc:ro
 Volume=/:/host/root:ro
-
+${sock_lines}
 [Service]
 Restart=always
 
@@ -641,6 +704,7 @@ UNIT
 install_podman() {
   fetch_image podman "localhost/$LOCAL_TAG"
   write_env_file
+  find_podman_socket
   quadlet_content | write_file "$QUADLET_FILE" 644
   if ! is_root; then run loginctl enable-linger "$(id -un)"; fi
   # shellcheck disable=SC2086  # SYSCTL son dos palabras a propósito
@@ -729,6 +793,8 @@ print_summary() {
     if [ -n "$(env_get CUSTOS_ADMIN_PASSWORD)" ]; then
       say "La contraseña inicial queda en $ENV_FILE_REAL hasta el primer arranque; bórrala de ahí cuando ya puedas entrar."
     fi
+  elif [ "$UPDATE" = 1 ]; then
+    say "Custos está actualizado."
   else
     say "Custos está instalado."
   fi
@@ -746,7 +812,7 @@ print_summary() {
   say ""
   say "Siguientes pasos:"
   if [ -n "$(logs_hint)" ]; then say "  Ver los logs:  $(logs_hint)"; fi
-  say "  Actualizar:    git pull && ./install.sh --mode $MODE"
+  if [ "$MODE" = direct ]; then say "  Actualizar:    sudo ./update.sh"; else say "  Actualizar:    ./update.sh"; fi
   say "  Desinstalar:   ./install.sh --uninstall   (conserva los datos; añade --purge para borrarlos)"
   say "Custos no guarda una contraseña recuperable: si pierdes la del administrador hay que borrar los datos."
   say "No lo expongas a internet: pensado para la red local o una VPN."
@@ -829,6 +895,8 @@ main() {
   set_podman_paths
 
   if [ "$UNINSTALL" = 1 ]; then do_uninstall; exit 0; fi
+
+  if [ "$UPDATE" = 1 ]; then ASSUME_YES=1; detect_mode; fi
 
   if [ -z "$MODE" ]; then
     if [ "$ASSUME_YES" = 1 ]; then die "Con --yes hay que indicar --mode docker|podman|direct."; fi
