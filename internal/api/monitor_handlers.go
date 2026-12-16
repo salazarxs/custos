@@ -23,12 +23,15 @@ type MonitorStore interface {
 	Stats(ctx context.Context, id int64, now time.Time) (store.Stats, error)
 	LatencySeries(ctx context.Context, id int64, now time.Time, bucket time.Duration, count int) ([]store.LatencyPoint, error)
 	Events(ctx context.Context, id int64, limit int) ([]monitor.Event, error)
+	Breaker(ctx context.Context) (monitor.Breaker, error)
+	SaveBreaker(ctx context.Context, b monitor.Breaker) error
 }
 
 // MonitorScheduler es lo que los handlers necesitan del scheduler.
 type MonitorScheduler interface {
 	Upsert(m monitor.Monitor)
 	Remove(id int64)
+	SetBreaker(b monitor.Breaker)
 	Test(ctx context.Context, cfg monitor.Config) monitor.Result
 }
 
@@ -45,7 +48,7 @@ const (
 	dockerListWait = 3 * time.Second
 )
 
-// monitorView es lo que ve la SPA. status resume el estado: up, slow, pending, down, paused o unknown (sin datos).
+// monitorView es lo que ve la SPA. status resume el estado: up, slow, pending, degraded, down, paused o unknown (sin datos).
 type monitorView struct {
 	monitor.Config
 	Status      string       `json:"status"`
@@ -76,6 +79,8 @@ func newView(m monitor.Monitor, bars []string) monitorView {
 		v.Status = "paused"
 	case v.Status == monitor.StatusUnknown:
 		v.Status = "unknown"
+	case m.State.Degraded && v.Status != monitor.StatusDown:
+		v.Status = "degraded"
 	}
 	if !m.State.Since.IsZero() {
 		v.StatusSince = &m.State.Since

@@ -73,6 +73,16 @@ describe('MonitorsPage', () => {
     expect(rows[3]).toHaveTextContent('Docker · contenedor cloudflared')
   })
 
+  it('muestra los degradados y los cuenta entre los que tienen aviso', async () => {
+    api([nginx, monitor({ id: 6, name: 'Gitea', status: 'degraded' }), monitor({ id: 7, name: 'Ok' })])
+    renderPage()
+
+    const list = await screen.findByRole('region', { name: 'Lista de monitores' })
+    expect(within(list).getAllByRole('button')[1]).toHaveTextContent('degradado')
+    await userEvent.click(screen.getByRole('button', { name: /Con aviso/ }))
+    expect(within(list).getAllByRole('button')).toHaveLength(2)
+  })
+
   it('resume cuántas sondas hay y cada cuánto corren', async () => {
     api([vault, nginx])
     renderPage()

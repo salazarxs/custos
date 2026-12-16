@@ -115,6 +115,8 @@ func (s *server) monitorRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/monitors/{id}/latency", auth(http.HandlerFunc(s.monitorLatency)))
 	mux.Handle("GET /api/monitors/{id}/events", auth(http.HandlerFunc(s.monitorEvents)))
 	mux.Handle("GET /api/docker/containers", auth(http.HandlerFunc(s.listContainers)))
+	mux.Handle("GET /api/alerts/breaker", auth(http.HandlerFunc(s.getBreaker)))
+	mux.Handle("PUT /api/alerts/breaker", auth(http.HandlerFunc(s.saveBreaker)))
 }
 
 func (s *server) metricsRoutes(mux *http.ServeMux) {

@@ -4,7 +4,7 @@ import { api } from './client'
 export type Kind = 'http' | 'tcp' | 'ping' | 'dns' | 'docker' | 'grpc'
 
 /** unknown = todavía sin chequeos; paused lo calcula el servidor a partir de `paused`. */
-export type Status = 'up' | 'slow' | 'pending' | 'down' | 'paused' | 'unknown'
+export type Status = 'up' | 'slow' | 'pending' | 'degraded' | 'down' | 'paused' | 'unknown'
 
 export type CheckStatus = 'up' | 'slow' | 'down'
 

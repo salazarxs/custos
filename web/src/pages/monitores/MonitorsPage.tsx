@@ -50,6 +50,8 @@ const EVENT_COLOR: Record<string, string> = {
   slow: 'var(--warn)',
   normal: 'var(--up)',
   cert: 'var(--warn)',
+  degraded: 'var(--warn)',
+  stable: 'var(--up)',
 }
 
 function intervalSummary(monitors: Monitor[]): string {

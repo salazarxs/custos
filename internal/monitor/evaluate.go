@@ -10,11 +10,18 @@ import (
 //
 // Un fallo no pasa a "caído" hasta acumular cfg.Retries seguidos; mientras tanto el estado es "pendiente".
 // Un caído no se recupera hasta acumular cfg.RecoverAfter éxitos seguidos.
-func Evaluate(prev State, r Result, cfg Config, now time.Time) (State, Check, *Event) {
+// b marca como degradado al que falla a ratos sin llegar a caído.
+func Evaluate(prev State, r Result, cfg Config, b Breaker, now time.Time) (State, Check, *Event) {
 	next := prev
 	next.LastCheckAt = now
 	next.LastLatencyMS = r.LatencyMS
 	next.LastMessage = r.Message
+
+	next.RecentFails = prev.RecentFails << 1
+	if !r.OK {
+		next.RecentFails |= 1
+	}
+	next.RecentN = min(prev.RecentN+1, maxWindow)
 
 	check := Check{MonitorID: cfg.ID, TS: now, LatencyMS: r.LatencyMS, Message: r.Message}
 	var ev *Event
@@ -23,6 +30,26 @@ func Evaluate(prev State, r Result, cfg Config, now time.Time) (State, Check, *E
 		if prev.Status != status {
 			next.Status = status
 			next.Since = now
+		}
+	}
+
+	degrade := func() {
+		if next.Status == StatusDown || !b.Enabled {
+			next.Degraded = false // caído ya avisa por su cuenta
+			return
+		}
+		trip, reason := b.trips(next)
+		if trip == prev.Degraded {
+			return
+		}
+		if ev != nil {
+			return // no se tapa un evento de estado: sale en el próximo chequeo
+		}
+		next.Degraded = trip
+		if trip {
+			emit(EventDegraded, "Degradado · "+reason)
+		} else {
+			emit(EventStable, "Estable de nuevo")
 		}
 	}
 
@@ -40,6 +67,7 @@ func Evaluate(prev State, r Result, cfg Config, now time.Time) (State, Check, *E
 			setStatus(StatusPending)
 		}
 		check.OK = next.Status != StatusDown
+		degrade()
 		return next, check, ev
 	}
 
@@ -70,6 +98,8 @@ func Evaluate(prev State, r Result, cfg Config, now time.Time) (State, Check, *E
 	case !slow && prev.Status == StatusSlow:
 		emit(EventNormal, "Normal tras "+humanDuration(since))
 	}
+
+	degrade()
 
 	// El certificado solo se evalúa cuando el chequeo lo pudo leer; si no, se conserva lo último que se supo.
 	if r.CertExpires != nil {

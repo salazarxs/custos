@@ -19,7 +19,8 @@ const (
 )
 
 const monitorColumns = `id, name, kind, target, settings, interval_s, timeout_s, retries, recover_after, slow_ms, paused,
-	status, fail_streak, ok_streak, status_since, last_check_at, last_latency_ms, last_message, cert_expires_at, cert_warn`
+	status, fail_streak, ok_streak, status_since, last_check_at, last_latency_ms, last_message, cert_expires_at, cert_warn,
+	degraded, recent_fails, recent_n`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -29,9 +30,11 @@ func scanMonitor(row scanner) (monitor.Monitor, error) {
 		settings                      string
 		paused, certWarn              int
 		since, lastCheck, certExpires int64
+		recentFails                   int64
 	)
 	err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Target, &settings, &m.IntervalS, &m.TimeoutS, &m.Retries, &m.RecoverAfter, &m.SlowMS, &paused,
-		&m.State.Status, &m.State.FailStreak, &m.State.OkStreak, &since, &lastCheck, &m.State.LastLatencyMS, &m.State.LastMessage, &certExpires, &certWarn)
+		&m.State.Status, &m.State.FailStreak, &m.State.OkStreak, &since, &lastCheck, &m.State.LastLatencyMS, &m.State.LastMessage, &certExpires, &certWarn,
+		&m.State.Degraded, &recentFails, &m.State.RecentN)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return monitor.Monitor{}, ErrNotFound
@@ -43,6 +46,7 @@ func scanMonitor(row scanner) (monitor.Monitor, error) {
 	}
 	m.Paused = paused != 0
 	m.State.CertWarn = certWarn != 0
+	m.State.RecentFails = uint64(recentFails)
 	m.State.Since = unixOrZero(since)
 	m.State.LastCheckAt = unixOrZero(lastCheck)
 	if certExpires != 0 {
@@ -117,7 +121,8 @@ func (s *Store) UpdateMonitor(ctx context.Context, cfg monitor.Config) (monitor.
 	if kind != string(cfg.Kind) || target != cfg.Target {
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE monitors SET status = '', fail_streak = 0, ok_streak = 0, status_since = 0, last_check_at = 0, last_latency_ms = 0,
-			 last_message = '', cert_expires_at = 0, cert_warn = 0 WHERE id = ?`, cfg.ID); err != nil {
+			 last_message = '', cert_expires_at = 0, cert_warn = 0,
+			 degraded = 0, recent_fails = 0, recent_n = 0 WHERE id = ?`, cfg.ID); err != nil {
 			return monitor.Monitor{}, err
 		}
 	}
@@ -189,8 +194,10 @@ func (s *Store) RecordCheck(ctx context.Context, c monitor.Check, st monitor.Sta
 	}
 	res, err := tx.ExecContext(ctx,
 		`UPDATE monitors SET status = ?, fail_streak = ?, ok_streak = ?, status_since = ?, last_check_at = ?, last_latency_ms = ?,
-		 last_message = ?, cert_expires_at = ?, cert_warn = ? WHERE id = ?`,
-		st.Status, st.FailStreak, st.OkStreak, unixOrNil(st.Since), c.TS.Unix(), c.LatencyMS, c.Message, certExpires, st.CertWarn, c.MonitorID)
+		 last_message = ?, cert_expires_at = ?, cert_warn = ?,
+		 degraded = ?, recent_fails = ?, recent_n = ? WHERE id = ?`,
+		st.Status, st.FailStreak, st.OkStreak, unixOrNil(st.Since), c.TS.Unix(), c.LatencyMS, c.Message, certExpires, st.CertWarn,
+		st.Degraded, int64(st.RecentFails), st.RecentN, c.MonitorID)
 	if err != nil {
 		return err
 	}

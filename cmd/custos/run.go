@@ -77,6 +77,12 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 		return fmt.Errorf("leer los monitores: %w", err)
 	}
 	sched := monitor.NewScheduler(monitor.Runner{Docker: dk}, st)
+	breaker, err := st.Breaker(ctx)
+	if err != nil {
+		ln.Close()
+		return fmt.Errorf("leer la regla del circuit breaker: %w", err)
+	}
+	sched.SetBreaker(breaker)
 	sched.Start(ctx, monitors)
 	// Los chequeos escriben en la base de datos: deben terminar antes de cerrarla. Se cancela aquí mismo
 	// porque este defer corre antes que el cancel de arriba, y Wait sin cancelar se quedaría esperando.

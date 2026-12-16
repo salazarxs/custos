@@ -5,6 +5,7 @@ export const STATUS_LABEL: Record<Status, string> = {
   up: t('status.up'),
   slow: t('status.slow'),
   pending: t('status.pending'),
+  degraded: t('status.degraded'),
   down: t('status.down'),
   paused: t('status.paused'),
   unknown: t('status.unknown'),
@@ -15,6 +16,7 @@ export const STATUS_DOT: Record<Status, string> = {
   up: 'var(--up)',
   slow: 'var(--warn)',
   pending: 'var(--warn)',
+  degraded: 'var(--warn)',
   down: 'var(--down)',
   paused: 'var(--text-muted)',
   unknown: 'var(--text-muted)',
@@ -25,6 +27,7 @@ export const STATUS_TEXT: Record<Status, string> = {
   up: 'var(--text-2)',
   slow: 'var(--warn)',
   pending: 'var(--warn)',
+  degraded: 'var(--warn)',
   down: 'var(--down-log)',
   paused: 'var(--text-muted)',
   unknown: 'var(--text-muted)',
@@ -94,7 +97,7 @@ export function successRule(m: Pick<MonitorConfig, 'kind' | 'settings'>): string
 
 /** "Con aviso": responde, pero lento o con el certificado por vencer. */
 export function hasWarning(m: Monitor): boolean {
-  return m.status === 'slow' || (m.cert_warn && m.status !== 'paused')
+  return m.status === 'slow' || m.status === 'degraded' || (m.cert_warn && m.status !== 'paused')
 }
 
 /** Las barras del mockup son siempre 20: si hay menos chequeos, los huecos van a la izquierda. */

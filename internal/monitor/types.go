@@ -42,6 +42,9 @@ const (
 	EventSlow   = "slow"
 	EventNormal = "normal"
 	EventCert   = "cert"
+	// Circuit breaker.
+	EventDegraded = "degraded"
+	EventStable   = "stable"
 )
 
 // Settings son las opciones propias de cada tipo. Solo se rellenan las que aplican.
@@ -85,6 +88,9 @@ type State struct {
 	LastCheckAt   time.Time  `json:"last_check_at"`
 	LastLatencyMS float64    `json:"last_latency_ms"`
 	LastMessage   string     `json:"last_message"`
+	Degraded      bool       `json:"degraded"`
+	RecentFails   uint64     `json:"recent_fails"` // ventana de chequeos: bit 0 = el último, 1 = falló
+	RecentN       int        `json:"recent_n"`     // chequeos que hay en la ventana, hasta 64
 }
 
 // Monitor junta la definición con su estado.

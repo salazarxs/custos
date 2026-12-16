@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -31,6 +32,8 @@ type Scheduler struct {
 	// Se asigna antes de Start y se invoca desde la goroutine del monitor.
 	OnEvent func(Config, Event)
 
+	breaker atomic.Pointer[Breaker] // nil = desactivado
+
 	unit time.Duration // cuánto dura un "segundo" de intervalo; solo cambia en los tests
 
 	mu      sync.Mutex // serializa Upsert, Remove y Start
@@ -48,6 +51,9 @@ type worker struct {
 func NewScheduler(c Checker, rec Recorder) *Scheduler {
 	return &Scheduler{checker: c, rec: rec, now: time.Now, unit: time.Second, workers: map[int64]*worker{}}
 }
+
+// SetBreaker cambia la regla del circuit breaker; cada monitor la aplica desde su próximo chequeo.
+func (s *Scheduler) SetBreaker(b Breaker) { s.breaker.Store(&b) }
 
 // Start lanza los monitores dados (los pausados se ignoran). Los workers terminan cuando ctx se cancela;
 // Wait espera a que lo hagan.
@@ -133,7 +139,11 @@ func (s *Scheduler) loop(ctx context.Context, m Monitor, delay time.Duration) {
 			return // se canceló a mitad: el resultado no vale
 		}
 
-		next, check, ev := Evaluate(state, res, m.Config, s.now())
+		var b Breaker
+		if p := s.breaker.Load(); p != nil {
+			b = *p
+		}
+		next, check, ev := Evaluate(state, res, m.Config, b, s.now())
 		if err := s.rec.RecordCheck(ctx, check, next, ev); err != nil {
 			if ctx.Err() != nil {
 				return

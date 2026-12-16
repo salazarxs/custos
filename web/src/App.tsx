@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom'
 import { AuthGate } from './auth/AuthGate'
+import { AlertsPage } from './pages/alertas/AlertsPage'
 import { Layout } from './components/Layout'
 import { LogsPage } from './pages/logs/LogsPage'
 import { MonitorFormPage } from './pages/monitores/MonitorForm'
@@ -20,7 +21,7 @@ export function App() {
           <Route path="monitores/:id/editar" element={<MonitorFormPage />} />
           <Route path="metricas" element={<MetricsPage />} />
           <Route path="logs" element={<LogsPage />} />
-          <Route path="alertas" element={<Placeholder title={t('nav.alerts')} />} />
+          <Route path="alertas" element={<AlertsPage />} />
           <Route path="estado" element={<Placeholder title={t('nav.status')} />} />
           <Route path="*" element={<NotFound />} />
         </Route>
