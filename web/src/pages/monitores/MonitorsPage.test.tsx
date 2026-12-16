@@ -280,6 +280,7 @@ describe('MonitorsPage', () => {
     const detail = await screen.findByRole('region', { name: 'Minecraft' })
     expect(within(detail).getByText('puerto abierto')).toBeInTheDocument()
     expect(within(detail).getByText('3 antes de avisar')).toBeInTheDocument()
-    expect(within(detail).getByText('Llega con las alertas')).toBeInTheDocument()
+    expect(within(detail).getByText('Mantenimiento')).toBeInTheDocument()
+    expect(within(detail).getAllByText('Llega con las alertas')).toHaveLength(2)
   })
 })

@@ -294,6 +294,8 @@ function MonitorDetail({ summary }: { summary: Monitor }) {
             <dd className="mono">{successRule(m)}</dd>
             <dt>Avisar a</dt>
             <dd className={shared.muted}>Llega con las alertas</dd>
+            <dt>Mantenimiento</dt>
+            <dd className={shared.muted}>Llega con las alertas</dd>
           </dl>
         </div>
 
