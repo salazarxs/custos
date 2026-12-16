@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-// Trazados copiados del mockup (viewBox 24×24). El color del trazo lo pone el CSS del contenedor.
+// Trazados copiados del mockup (viewBox 24×24). El trazo toma el color del texto salvo que el CSS del contenedor diga otro.
 function Svg({ children, strokeWidth = 1.5 }: { children: ReactNode; strokeWidth?: number }) {
   return (
     <svg
@@ -9,6 +9,7 @@ function Svg({ children, strokeWidth = 1.5 }: { children: ReactNode; strokeWidth
       height="18"
       viewBox="0 0 24 24"
       fill="none"
+      stroke="currentColor"
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"

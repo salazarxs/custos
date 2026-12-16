@@ -110,7 +110,9 @@ export function LogsPage() {
           {list.map((c) => (
             <button key={c.name} type="button" role="checkbox" aria-checked={!off.has(c.name)} className={styles.source} onClick={() => toggle(c.name)}>
               <span aria-hidden="true" className={styles.box}>
-                ✓
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2.5 6.5l2.5 2.5 4.5-5" />
+                </svg>
               </span>
               <span className={styles.sourceText}>
                 <span className={`${styles.sourceName} mono`}>{c.name}</span>
