@@ -151,3 +151,29 @@ func TestParseHost(t *testing.T) {
 		}
 	}
 }
+
+func TestInspectIDPidAndNetworkMode(t *testing.T) {
+	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"Id":"abc123","Name":"/x","HostConfig":{"NetworkMode":"host"},"State":{"Status":"running","Pid":4242}}`))
+	}))
+	ct, err := c.Inspect(t.Context(), "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ct.ID != "abc123" || ct.Pid != 4242 || ct.NetworkMode != "host" {
+		t.Errorf("ct = %+v", ct)
+	}
+}
+
+func TestListAll(t *testing.T) {
+	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[{"Id":"a1","Names":["/nginx"],"Image":"nginx:1.27","State":"running"},{"Id":"b2","Names":[],"Image":"x","State":"exited"}]`))
+	}))
+	list, err := c.ListAll(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0] != (Summary{ID: "a1", Name: "nginx", Image: "nginx:1.27", State: "running"}) {
+		t.Errorf("list = %+v", list)
+	}
+}

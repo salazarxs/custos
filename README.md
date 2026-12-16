@@ -2,7 +2,7 @@
 
 Panel de monitorización para tu servidor Linux, en español y pensado para el homelab.
 
-> **Estado: en desarrollo.** Hoy puedes instalarlo, entrar al panel y crear monitores. Métricas, logs, alertas y la página de estado llegan en los próximos hitos (mira [Estado y hoja de ruta](#estado-y-hoja-de-ruta)).
+> **Estado: en desarrollo.** Hoy puedes instalarlo, entrar al panel, crear monitores y ver las métricas del servidor y de sus contenedores. Logs, alertas y la página de estado llegan en los próximos hitos (mira [Estado y hoja de ruta](#estado-y-hoja-de-ruta)).
 
 ## Qué es Custos
 
@@ -23,12 +23,12 @@ Se instala en un servidor, se abre en el navegador y no necesita nada más: ni b
 - El panel con su menú lateral, que muestra el nombre del servidor, su sistema y cuánto lleva encendido.
 - Límite de intentos de inicio de sesión y sesiones que caducan.
 - **Monitores**: comprobaciones HTTP/HTTPS (códigos aceptados, palabra clave, aviso de certificado por vencer), TCP, ping, DNS y estado de contenedores Docker. Cada uno con intervalo, timeout y reintentos antes de darlo por caído; «Probar ahora» con el desglose de tiempos; pausar, editar y eliminar; gráfico de respuesta de 24 h, uptime de 24 h y 30 d y eventos. Los avisos (Telegram, correo) llegan con las alertas.
+- **Métricas**: CPU, carga, temperatura, red y disco I/O del servidor, y CPU, memoria (contra su límite), red y reinicios de cada contenedor, leídos de `/proc` y de los cgroups v2 cada 10 s. Rangos de 1 h, 24 h, 7 d y 30 d (crudo 24 h, agregados de 1 min 7 d y de 15 min 30 d) y uso de los discos montados.
 
 **Próximamente** (el menú ya muestra estas secciones, pero dicen «Esta sección llega en un próximo hito»)
 
 | Hito | Qué traerá |
 |---|---|
-| Métricas | CPU, carga, temperatura, red y discos del servidor; CPU, memoria, red y reinicios de cada contenedor. Rangos de 1 h, 24 h, 7 d y 30 d. |
 | Logs en vivo | Logs de tus contenedores en directo, con filtros. No se guardan. |
 | Alertas | Avisos por Telegram y correo, ventanas de mantenimiento y un «latido» externo que avisa si el propio servidor se cae. |
 | Página de estado | Una página pública con el estado de los servicios que elijas, sin mostrar IPs ni puertos. |
@@ -130,7 +130,7 @@ Normalmente no tienes que tocar nada: el instalador lo deja todo preparado. Para
 ./install.sh --mode docker --port 9000
 ```
 
-Reinstalar es actualizar: se conservan tus datos y tu configuración.
+Para actualizar usa `./update.sh` (ver «Día a día»); reinstalar también conserva tus datos y tu configuración.
 
 El instalador guarda la configuración en `/etc/custos/custos.env` (si lo ejecutas como root) o en `~/.config/custos/custos.env` (si no). Estas son las variables que entiende Custos:
 
@@ -145,7 +145,7 @@ El instalador guarda la configuración en `/etc/custos/custos.env` (si lo ejecut
 
 ## Monitores: permisos
 
-- **Contenedores:** Custos necesita leer el socket de Docker. `compose.yaml` ya lo monta; añade el grupo `docker` con `DOCKER_GID` (`getent group docker`). Sin acceso, el monitor de contenedor sale caído con un mensaje que lo explica; el resto funciona igual. El instalador (`install.sh`) todavía no monta el socket.
+- **Contenedores:** Custos necesita leer el socket de Docker. `compose.yaml` ya lo monta; añade el grupo `docker` con `DOCKER_GID` (`getent group docker`). Sin acceso, el monitor de contenedor sale caído con un mensaje que lo explica; el resto funciona igual. El instalador (`install.sh`) lo monta en modo Docker y, si `podman.socket` está activo, en modo Podman; en modo directo el usuario del servicio no tiene acceso todavía. Las métricas por contenedor también salen de este socket. La red de un contenedor solo se muestra si Custos puede leer `/proc/<pid>/net/dev` (si no, aparece «—»), y nunca para los que usan la red del servidor.
 - **Ping:** usa ICMP sin privilegios y, si no hay permiso, con `CAP_NET_RAW`. Si falla con «sin permiso», ejecuta en el servidor `sysctl -w net.ipv4.ping_group_range="0 2147483647"`.
 
 ## Día a día
@@ -161,11 +161,11 @@ journalctl --user -u custos -f        # Podman sin root
 **Actualizar**
 
 ```bash
-git pull
-./install.sh --mode docker           # el mismo modo con el que lo instalaste
+./update.sh                          # Docker o Podman sin root
+sudo ./update.sh                     # modo directo, o Podman como root
 ```
 
-Con el modo directo, usa `sudo ./install.sh --mode direct`.
+Baja el código nuevo (`git pull`), recompila y reinicia Custos en el mismo modo con el que lo instalaste. No pregunta nada: conserva puerto, contraseña y datos.
 
 **Copia de seguridad.** Detén Custos y copia su carpeta de datos:
 

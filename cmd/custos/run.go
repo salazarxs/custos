@@ -16,6 +16,7 @@ import (
 	"custos/internal/config"
 	"custos/internal/docker"
 	"custos/internal/hostinfo"
+	"custos/internal/metrics"
 	"custos/internal/monitor"
 	"custos/internal/store"
 	"custos/internal/webui"
@@ -84,6 +85,15 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 		sched.Wait()
 	}()
 
+	// El muestreador escribe en la base de datos: lo espera el wg de arriba antes de cerrarla.
+	local := metrics.NewLocal(cfg.HostProc, cfg.HostRoot, dk)
+	sampler := metrics.NewSampler(local, st)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sampler.Run(ctx)
+	}()
+
 	srv := &http.Server{
 		Handler: api.NewRouter(api.Deps{
 			Auth:    svc,
@@ -96,6 +106,10 @@ func run(ctx context.Context, cfg config.Config, ln net.Listener) error {
 			Monitors:   st,
 			Scheduler:  sched,
 			Docker:     dk,
+			Metrics:    st,
+			Sampler:    sampler,
+			Hardware:   local.Info(),
+			Disks:      func() []metrics.Disk { return metrics.Disks(cfg.HostProc, cfg.HostRoot) },
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -146,7 +160,7 @@ func noWriteError(dir string, cause error) error {
 		dir, cause, dir)
 }
 
-// housekeeping borra lo vencido al arrancar y después cada hora: sesiones y datos de monitores fuera de retención.
+// housekeeping borra lo vencido al arrancar y después cada hora: sesiones, datos de monitores y métricas fuera de retención.
 func housekeeping(ctx context.Context, st *store.Store) {
 	purge := func() {
 		n, err := st.DeleteExpiredSessions(ctx, time.Now())
@@ -158,6 +172,9 @@ func housekeeping(ctx context.Context, st *store.Store) {
 		}
 		if err := st.PurgeMonitorData(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("no se pudieron borrar los datos antiguos de los monitores", "error", err)
+		}
+		if err := st.PurgeMetrics(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Error("no se pudieron borrar las métricas antiguas", "error", err)
 		}
 	}
 

@@ -67,3 +67,33 @@ export function formatEventTime(iso: string, now: Date = new Date()): string {
   if (daysAgo === 1) return `ayer ${hhmm.format(t)}`
   return `hace${NBSP}${daysAgo}${NBSP}d`
 }
+
+const KIB = 1024
+
+/** Bytes en la unidad mayor: 9 400 000 000 → "8,8 GB", 859 832 320 → "820 MB". GB y TB con un decimal; el resto, entero. */
+export function formatBytes(n: number): string {
+  if (n >= KIB ** 4) return `${formatNumber(n / KIB ** 4, 1)}${NBSP}TB`
+  if (n >= KIB ** 3) return `${formatNumber(n / KIB ** 3, 1)}${NBSP}GB`
+  if (n >= KIB ** 2) return `${Math.round(n / KIB ** 2)}${NBSP}MB`
+  if (n >= KIB) return `${Math.round(n / KIB)}${NBSP}kB`
+  return `${Math.round(n)}${NBSP}B`
+}
+
+/** Tasa en bytes por segundo: 4 404 019 → "4,2 MB/s", 122 880 → "120 kB/s". */
+export function formatRate(bps: number): string {
+  if (bps >= KIB ** 2) return `${formatNumber(bps / KIB ** 2, 1)}${NBSP}MB/s`
+  if (bps >= KIB) return `${Math.round(bps / KIB)}${NBSP}kB/s`
+  return `${Math.round(bps)}${NBSP}B/s`
+}
+
+/** Dos tasas con una sola unidad, la de la mayor: (1 887 436, 629 145) → "1,8 / 0,6 MB/s". */
+export function formatRatePair(a: number, b: number): string {
+  const top = Math.max(a, b)
+  const [div, unit, decimals] = top >= KIB ** 2 ? [KIB ** 2, 'MB/s', 1] : top >= KIB ? [KIB, 'kB/s', 0] : [1, 'B/s', 0]
+  return `${formatNumber(a / div, decimals)} / ${formatNumber(b / div, decimals)}${NBSP}${unit}`
+}
+
+/** 54.4 → "54 °C". */
+export function formatTemp(celsius: number): string {
+  return `${Math.round(celsius)}${NBSP}°C`
+}

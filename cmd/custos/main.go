@@ -8,12 +8,20 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 
 	"custos/internal/config"
 )
 
+// memoryLimit es el límite blando del recolector de basura. La memoria viva ronda los 20 MB, pero sin límite
+// el proceso retiene hasta ~60 MB de holgura, por encima del presupuesto de 50 MB. Es blando: no mata el proceso.
+const memoryLimit = 32 << 20
+
 func main() {
+	if os.Getenv("GOMEMLIMIT") == "" { // si quien lo instala fija uno, manda el suyo
+		debug.SetMemoryLimit(memoryLimit)
+	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 
 	cfg, err := config.Load(os.Getenv)

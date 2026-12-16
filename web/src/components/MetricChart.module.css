@@ -1,0 +1,37 @@
+.chart {
+  width: 100%;
+}
+
+/* La leyenda de uPlot muestra el valor bajo el cursor: se alinea con el estilo mono del resto. */
+.chart :global(.u-legend) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 8px;
+  padding: 0;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.chart :global(.u-legend .u-series) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+}
+
+.chart :global(.u-legend .u-series > *) {
+  padding: 0;
+}
+
+.chart :global(.u-legend .u-label) {
+  color: var(--text-muted);
+}
+
+.chart :global(.u-legend .u-marker) {
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+}

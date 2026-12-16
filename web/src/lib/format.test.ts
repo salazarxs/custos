@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   daysUntil,
+  formatBytes,
   formatEventTime,
   formatMs,
   formatNumber,
   formatPercent,
+  formatRate,
+  formatRatePair,
   formatRelative,
   formatSeconds,
+  formatTemp,
   formatUptime,
 } from './format'
 
@@ -126,5 +130,41 @@ describe('formatEventTime', () => {
 
   it('usa días para lo anterior', () => {
     expect(formatEventTime(new Date(2026, 10, 15, 9, 0).toISOString(), now)).toBe(`hace${NBSP}30${NBSP}d`)
+  })
+})
+
+describe('formatBytes', () => {
+  it('usa la unidad mayor, GB con un decimal y MB entero', () => {
+    expect(formatBytes(8.8 * 1024 ** 3)).toBe(`8,8${NBSP}GB`)
+    expect(formatBytes(820 * 1024 ** 2)).toBe(`820${NBSP}MB`)
+    expect(formatBytes(1000 * 1024 ** 3)).toBe(`1000${NBSP}GB`)
+    expect(formatBytes(4 * 1024 ** 4)).toBe(`4${NBSP}TB`)
+  })
+
+  it('baja a kB y B', () => {
+    expect(formatBytes(2048)).toBe(`2${NBSP}kB`)
+    expect(formatBytes(12)).toBe(`12${NBSP}B`)
+  })
+})
+
+describe('formatRate', () => {
+  it('formatea MB/s con un decimal y kB/s entero', () => {
+    expect(formatRate(4.2 * 1024 ** 2)).toBe(`4,2${NBSP}MB/s`)
+    expect(formatRate(120 * 1024)).toBe(`120${NBSP}kB/s`)
+    expect(formatRate(0)).toBe(`0${NBSP}B/s`)
+  })
+})
+
+describe('formatRatePair', () => {
+  it('comparte la unidad de la mayor', () => {
+    expect(formatRatePair(1.8 * 1024 ** 2, 0.6 * 1024 ** 2)).toBe(`1,8 / 0,6${NBSP}MB/s`)
+    expect(formatRatePair(120 * 1024, 40 * 1024)).toBe(`120 / 40${NBSP}kB/s`)
+    expect(formatRatePair(0, 0)).toBe(`0 / 0${NBSP}B/s`)
+  })
+})
+
+describe('formatTemp', () => {
+  it('redondea y lleva °C', () => {
+    expect(formatTemp(54.4)).toBe(`54${NBSP}°C`)
   })
 })

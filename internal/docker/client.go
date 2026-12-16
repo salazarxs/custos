@@ -31,7 +31,10 @@ var (
 
 // Container es lo que Custos necesita saber de un contenedor.
 type Container struct {
+	ID           string
 	Name         string
+	Pid          int    // 0 si no está en ejecución
+	NetworkMode  string // "host" si comparte la red del servidor
 	Status       string // running, exited, restarting, paused...
 	Health       string // "" si no tiene healthcheck; healthy, unhealthy o starting
 	RestartCount int
@@ -72,10 +75,15 @@ func New(host string) (*Client, error) {
 }
 
 type inspectResponse struct {
+	ID           string `json:"Id"`
 	Name         string `json:"Name"`
 	RestartCount int    `json:"RestartCount"`
-	State        struct {
+	HostConfig   struct {
+		NetworkMode string `json:"NetworkMode"`
+	} `json:"HostConfig"`
+	State struct {
 		Status    string `json:"Status"`
+		Pid       int    `json:"Pid"`
 		StartedAt string `json:"StartedAt"`
 		Health    *struct {
 			Status string `json:"Status"`
@@ -90,6 +98,9 @@ func (c *Client) Inspect(ctx context.Context, name string) (Container, error) {
 		return Container{}, err
 	}
 	ct := Container{
+		ID:           out.ID,
+		Pid:          out.State.Pid,
+		NetworkMode:  out.HostConfig.NetworkMode,
 		Name:         strings.TrimPrefix(out.Name, "/"),
 		Status:       out.State.Status,
 		RestartCount: out.RestartCount,
@@ -103,19 +114,43 @@ func (c *Client) Inspect(ctx context.Context, name string) (Container, error) {
 	return ct, nil
 }
 
-// List devuelve los nombres de todos los contenedores, también los detenidos.
-func (c *Client) List(ctx context.Context) ([]string, error) {
+// Summary es una fila de la lista de contenedores.
+type Summary struct {
+	ID    string
+	Name  string
+	Image string
+	State string // running, exited, restarting, paused...
+}
+
+// ListAll devuelve todos los contenedores, también los detenidos.
+func (c *Client) ListAll(ctx context.Context) ([]Summary, error) {
 	var out []struct {
+		ID    string   `json:"Id"`
 		Names []string `json:"Names"`
+		Image string   `json:"Image"`
+		State string   `json:"State"`
 	}
 	if err := c.get(ctx, "/containers/json?all=1", &out); err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(out))
+	list := make([]Summary, 0, len(out))
 	for _, ct := range out {
 		if len(ct.Names) > 0 {
-			names = append(names, strings.TrimPrefix(ct.Names[0], "/"))
+			list = append(list, Summary{ID: ct.ID, Name: strings.TrimPrefix(ct.Names[0], "/"), Image: ct.Image, State: ct.State})
 		}
+	}
+	return list, nil
+}
+
+// List devuelve los nombres de todos los contenedores, también los detenidos.
+func (c *Client) List(ctx context.Context) ([]string, error) {
+	all, err := c.ListAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(all))
+	for i, ct := range all {
+		names[i] = ct.Name
 	}
 	return names, nil
 }

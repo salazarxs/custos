@@ -25,7 +25,8 @@ services:
       - "${DOCKER_GID:-999}"
     # El ping sin privilegios necesita que el grupo pueda usarlo en el servidor:
     #   sysctl -w net.ipv4.ping_group_range="0 2147483647"
-    # (con network_mode: host se aplica al servidor). Todavía no se monta /sys: llega con las métricas.
+    # (con network_mode: host se aplica al servidor). /sys (temperatura, discos y cgroups de los contenedores) llega por /:/host/root.
+    # La red de cada contenedor se lee de /proc/<pid>/net/dev: si sale «—», añade `cap_add: [SYS_PTRACE]`.
 
 volumes:
   custos-data:

@@ -8,6 +8,7 @@ import (
 
 	"custos/internal/auth"
 	"custos/internal/hostinfo"
+	"custos/internal/metrics"
 )
 
 // Deps son las piezas que el router necesita.
@@ -21,6 +22,11 @@ type Deps struct {
 	Monitors  MonitorStore     // monitores y sus resultados
 	Scheduler MonitorScheduler // agenda los chequeos y ejecuta "Probar ahora"
 	Docker    ContainerLister  // nombres de contenedor para el formulario
+
+	Metrics  MetricsStore          // series de métricas
+	Sampler  MetricsLatest         // última muestra del servidor y de los contenedores
+	Hardware metrics.Info          // modelo de CPU, hilos y memoria para el subtítulo
+	Disks    func() []metrics.Disk // discos montados, leídos al pedirlos
 }
 
 type server struct {
@@ -40,6 +46,9 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/host", s.requireAuth(http.HandlerFunc(s.host)))
 	if d.Monitors != nil && d.Scheduler != nil && d.Docker != nil {
 		s.monitorRoutes(mux)
+	}
+	if d.Metrics != nil && d.Sampler != nil && d.Disks != nil {
+		s.metricsRoutes(mux)
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "No encontrado")
@@ -79,4 +88,12 @@ func (s *server) monitorRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/monitors/{id}/latency", auth(http.HandlerFunc(s.monitorLatency)))
 	mux.Handle("GET /api/monitors/{id}/events", auth(http.HandlerFunc(s.monitorEvents)))
 	mux.Handle("GET /api/docker/containers", auth(http.HandlerFunc(s.listContainers)))
+}
+
+func (s *server) metricsRoutes(mux *http.ServeMux) {
+	auth := s.requireAuth
+	mux.Handle("GET /api/metrics/host", auth(http.HandlerFunc(s.hostMetrics)))
+	mux.Handle("GET /api/metrics/containers", auth(http.HandlerFunc(s.containerMetrics)))
+	mux.Handle("GET /api/metrics/containers/{name}", auth(http.HandlerFunc(s.containerHistory)))
+	mux.Handle("GET /api/metrics/disks", auth(http.HandlerFunc(s.diskMetrics)))
 }

@@ -36,7 +36,7 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("abrir la base de datos en %s: %w", dir, err)
 	}
-	// Un solo escritor evita SQLITE_BUSY. Se revisa en el hito 3, con las escrituras en lote de métricas.
+	// Un solo escritor evita SQLITE_BUSY. Las métricas escriben una transacción cada 10 s (milisegundos), así que no hace falta más.
 	db.SetMaxOpenConns(1)
 
 	if err := db.PingContext(ctx); err != nil {

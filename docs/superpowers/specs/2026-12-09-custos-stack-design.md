@@ -123,7 +123,7 @@ Lo que define el mockup:
 - `modernc.org/sqlite` (sin CGO).
 - `sqlc` o SQL a mano.
 - Cliente propio mínimo de Docker sobre el socket Unix (`internal/docker`), en vez del SDK de moby: evita decenas de dependencias *(cambio del hito 2)*.
-- `gopsutil/v4` (respeta `HOST_PROC`, `HOST_SYS` y `HOST_ROOT`).
+- Sin `gopsutil` *(cambio del hito 3)*: `/proc` y `/sys` se leen a mano (como `hostinfo`), porque gopsutil no lee cgroups por contenedor. `/sys` se lee como `HOST_ROOT/sys`, así que no hace falta `HOST_SYS`.
 - `pro-bing` para el ping y `net.Resolver` de la librería estándar para DNS (en vez de `miekg/dns`, hito 2).
 - `go-mail` para el email.
 
@@ -152,7 +152,7 @@ custos/
 `compose.yaml` de referencia:
 - `network_mode: host`
 - Montajes de solo lectura: `docker.sock:ro`, `/proc:/host/proc:ro`, `/sys:/host/sys:ro` y `/:/host/root:ro`
-- Variables `HOST_PROC`, `HOST_SYS` y `HOST_ROOT`
+- Variables `HOST_PROC` y `HOST_ROOT` (`/sys` sale de `HOST_ROOT/sys`)
 - Volumen para `/data` (SQLite)
 
 ## Hitos (orden de implementación)
@@ -197,7 +197,7 @@ custos/
 - **Por hito:**
   - `go test ./...` y `pnpm --dir web test` en verde.
   - `go vet` y `tsc --noEmit` sin errores.
-- **En macOS (desarrollo):** `make dev` levanta Vite y el binario Go. gopsutil funciona en darwin y Docker usa el socket de Docker Desktop. Hay que abrir el panel y recorrer las pantallas.
+- **En macOS (desarrollo):** `make dev` levanta Vite y el binario Go. las métricas leen `/proc` y cgroups, que no existen en darwin (la pantalla Métricas solo se puede recorrer en Linux), y Docker usa el socket de Docker Desktop. Hay que abrir el panel y recorrer las pantallas.
 - **En Linux (real):**
   - `docker compose up` en el servidor del homelab.
   - Comprobar que las métricas del host coinciden con `htop` y `df -h`.

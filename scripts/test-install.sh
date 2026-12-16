@@ -47,6 +47,7 @@ sb_init() {
   ln -s "$(command -v curl)" "$SB/bin/curl.real"
   cp "$ROOT_DIR/install.sh" "$SB/work/install.sh" 2>/dev/null
   sb_systemd
+  sb_docker_socket
   sb_repo
 }
 
@@ -157,6 +158,8 @@ EOF
 }
 
 sb_systemd() { mkdir -p "$SB/root/run/systemd/system"; }
+# El socket de Docker existe en un servidor normal (un archivo basta: el instalador solo mira si está).
+sb_docker_socket() { mkdir -p "$SB/root/var/run"; : > "$SB/root/var/run/docker.sock"; }
 sb_no_systemd() { rm -rf "$SB/root/run"; }
 sb_remove() { rm -f "$SB/bin/$1"; }
 sb_repo() { mkdir -p "$SB/work/cmd/custos"; : > "$SB/work/go.mod"; : > "$SB/work/Dockerfile"; }
@@ -359,8 +362,27 @@ t_docker_install_runs_the_expected_commands() {
   run_install --mode docker --yes --port 9000
   assert_rc 0
   assert_calls "docker build -t custos:local $SB/work"
-  assert_calls "docker run -d --name custos --restart unless-stopped --network host --security-opt label=disable --env-file $(ENV_ROOT) -v custos-data:/data -v /proc:/host/proc:ro -v /:/host/root:ro custos:local"
+  assert_calls "docker run -d --name custos --restart unless-stopped --network host --security-opt label=disable --env-file $(ENV_ROOT) -v custos-data:/data -v /proc:/host/proc:ro -v /:/host/root:ro -v /var/run/docker.sock:/var/run/docker.sock:ro --group-add 999 custos:local"
   assert_not_calls ":z"
+  assert_out "quien llega al socket controla el motor de contenedores"
+}
+
+t_docker_uses_the_group_of_the_socket() {
+  printf '#!/bin/sh\necho 131\n' | stub stat
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  run_install --mode docker --yes
+  assert_rc 0
+  assert_calls "--group-add 131 custos:local"
+}
+
+t_docker_without_a_socket_installs_without_it_and_warns() {
+  rm -f "$SB/root/var/run/docker.sock"
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  run_install --mode docker --yes
+  assert_rc 0
+  assert_out "No se encontró /var/run/docker.sock"
+  assert_not_calls "docker.sock"
+  assert_calls "-v /:/host/root:ro custos:local"
 }
 
 t_docker_daemon_down_fails_before_building() {
@@ -564,6 +586,61 @@ t_reinstall_keeps_config_and_asks_nothing() {
   [ -z "$(generated_password)" ] || fail "en una reinstalación no debe generar otra contraseña"
 }
 
+t_update_detects_docker_and_keeps_config() {
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  run_install --mode docker --yes --port 9000
+  unset CUSTOS_ADMIN_PASSWORD
+  : > "$CALLS"
+  export STUB_DOCKER_HAS=0
+  run_install --update
+  assert_rc 0
+  assert_out "Custos está actualizado"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9000"
+  assert_calls "docker rm -f custos"
+  assert_calls "docker run -d --name custos"
+  [ -z "$(generated_password)" ] || fail "una actualización no debe generar contraseña"
+}
+
+t_update_detects_podman() {
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  run_install --mode podman --yes --port 9000
+  unset CUSTOS_ADMIN_PASSWORD
+  : > "$CALLS"
+  run_install --update
+  assert_rc 0
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9000"
+  assert_calls "systemctl restart custos.service"
+}
+
+t_update_detects_direct() {
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  make_elf amd64 "$SB/work/bin/custos"
+  run_install --mode direct --yes --port 9000
+  unset CUSTOS_ADMIN_PASSWORD
+  printf 'version-nueva' >> "$SB/work/bin/custos"
+  : > "$CALLS"
+  run_install --update
+  assert_rc 0
+  assert_same_file "$SB/work/bin/custos" "$(BIN_DEST)"
+  assert_file_has "$(ENV_ROOT)" "CUSTOS_PORT=9000"
+  assert_calls "systemctl restart custos.service"
+}
+
+t_update_without_install_fails_with_hint() {
+  run_install --update
+  assert_fails
+  assert_out "No se encontró una instalación de Custos"
+  assert_out "sudo ./update.sh"
+}
+
+t_update_without_env_file_fails_instead_of_asking() {
+  export STUB_DOCKER_HAS=0
+  run_install --update
+  assert_fails
+  assert_out "No se encontró la configuración"
+  assert_not_calls "docker run"
+}
+
 t_reinstall_with_new_port_updates_only_the_port() {
   export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
   run_install --mode docker --yes --port 9000
@@ -647,6 +724,26 @@ t_podman_root_installs_a_system_quadlet() {
   assert_not_calls "loginctl"
   assert_perms "$(ENV_ROOT)" "-rw-------"
   assert_out "journalctl -u custos -f"
+}
+
+t_podman_root_mounts_the_podman_socket_when_active() {
+  mkdir -p "$SB/root/run/podman"; : > "$SB/root/run/podman/podman.sock"
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  run_install --mode podman --yes
+  assert_rc 0
+  local q; q=$(QUADLET_ROOT)
+  assert_file_has "$q" "Volume=/run/podman/podman.sock:/var/run/docker.sock:ro"
+  assert_file_has "$q" "GroupAdd=0"
+  assert_out "quien llega al socket controla el motor de contenedores"
+}
+
+t_podman_without_the_socket_warns_how_to_enable_it() {
+  export CUSTOS_ADMIN_PASSWORD='Una-clave-9'
+  run_install --mode podman --yes
+  assert_rc 0
+  assert_out "enable --now podman.socket"
+  assert_file_lacks "$(QUADLET_ROOT)" "podman.sock"
+  assert_file_lacks "$(QUADLET_ROOT)" "GroupAdd"
 }
 
 t_podman_rootless_uses_the_user_quadlet_and_linger() {
